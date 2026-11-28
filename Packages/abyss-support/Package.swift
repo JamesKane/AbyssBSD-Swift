@@ -23,6 +23,7 @@ let package = Package(
         .library(name: "Demangle", targets: ["Demangle"]),
         .library(name: "Fmt", targets: ["Fmt"]),
         .library(name: "Guid", targets: ["Guid"]),
+        .library(name: "Shared", targets: ["Shared"]),
     ],
     targets: [
         .target(name: "Addr", swiftSettings: lib),
@@ -40,5 +41,7 @@ let package = Package(
         .testTarget(name: "FmtTests", dependencies: ["Fmt"], resources: [.copy("Fixtures")]),
         .target(name: "Guid", dependencies: ["Fmt"], swiftSettings: lib),
         .testTarget(name: "GuidTests", dependencies: ["Guid"], resources: [.copy("Fixtures")]),
+        .target(name: "Shared", dependencies: ["Alloc"], swiftSettings: lib),
+        .testTarget(name: "SharedTests", dependencies: ["Shared"]),
     ]
 )
