@@ -1,7 +1,8 @@
 ---
 slice: lib/aml#1
-state: review
+state: ported
 worker: port-worker
+reviewer: port-reviewer
 cycles: 5
 tests: 0 of 0 Rust tests ported (the slice's files hold no #[test]; the crate's tests live in src/tests/ and belong to later slices)
 ---
