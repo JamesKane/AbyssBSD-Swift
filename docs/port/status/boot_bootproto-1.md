@@ -1,8 +1,9 @@
 ---
 slice: boot/bootproto#1
-state: review
+state: ported
 worker: port-worker
-cycles: 1
+reviewer: port-reviewer
+cycles: 2
 tests: 4 of 4 Rust tests ported
 ---
 
