@@ -16,6 +16,7 @@ let package = Package(
     name: "abyss-support",
     products: [
         .library(name: "Addr", targets: ["Addr"]),
+        .library(name: "Alloc", targets: ["Alloc"]),
         .library(name: "Collections", targets: ["Collections"]),
         .library(name: "Crc", targets: ["Crc"]),
         .library(name: "Demangle", targets: ["Demangle"]),
@@ -25,6 +26,8 @@ let package = Package(
     targets: [
         .target(name: "Addr", swiftSettings: lib),
         .testTarget(name: "AddrTests", dependencies: ["Addr"]),
+        .target(name: "Alloc", swiftSettings: lib),
+        .testTarget(name: "AllocTests", dependencies: ["Alloc"]),
         .target(name: "Collections", swiftSettings: lib),
         .testTarget(name: "CollectionsTests", dependencies: ["Collections"]),
         .target(name: "Crc", swiftSettings: lib),
