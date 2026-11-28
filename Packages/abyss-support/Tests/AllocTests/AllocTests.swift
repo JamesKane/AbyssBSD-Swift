@@ -146,10 +146,6 @@ func contents(_ a: borrowing TryArray<Int>) -> [Int] {
         #expect(a.capacity == 11)
         try a.reserve(11)      // want 12: doubles 11 to 22
         #expect(a.capacity == 22)
-        var z = TryArray<Void>()
-        try z.reserveExact(1000)
-        z.append(()); z.append(())
-        #expect(z.count == 2 && z.capacity == 1000)
         var big = TryArray<Int>()
         #expect(throws: AllocError.noMemory) { try big.reserve(Int.max) }
         #expect(throws: AllocError.noMemory) { try big.reserve(Int.max / 8) }
@@ -256,6 +252,9 @@ func contents(_ a: borrowing TryArray<Int>) -> [Int] {
         let q = Heap.allocate(byteCount: 8, alignment: 1)  // raised to the pointer size
         #expect(q != nil)
         if let q { #expect(UInt(bitPattern: q) % 8 == 0); Heap.deallocate(q) }
+        #expect(Heap.allocate(byteCount: 0, alignment: 8) == nil)
+        #expect(Heap.allocate(byteCount: 8, alignment: 0) == nil)
+        #expect(Heap.allocate(byteCount: 8, alignment: 24) == nil)
         Heap.failAfter(0)
         defer { Heap.failAfter(nil) }
         #expect(Heap.allocate(byteCount: 8, alignment: 8) == nil)

@@ -39,10 +39,11 @@ public enum Heap {
 
     /// `posix_memalign`, or nil. The one fallible allocation primitive (ADR-0009).
     /// `alignment` is raised to the pointer size, which `posix_memalign` requires, and must
-    /// be a power of two; `byteCount <= 0` or any other alignment returns nil (as
-    /// `posix_memalign` returns EINVAL), so a caller need not check them first.
+    /// be a power of two, else nil (as `posix_memalign` returns EINVAL). `byteCount <= 0` also
+    /// returns nil: this module's choice (POSIX leaves size 0 implementation-defined), so a
+    /// caller need not check these first.
     public static func allocate(byteCount: Int, alignment: Int) -> UnsafeMutableRawPointer? {
-        // Like posix_memalign (EINVAL), a bad request is a failure, not a trap.
+        // A bad request is a failure, not a trap.
         if byteCount <= 0 || alignment <= 0 || alignment & (alignment - 1) != 0 { return nil }
         #if !hasFeature(Embedded)
         // SAFETY: as failAfter: a host-only counter that serial tests own.

@@ -10,7 +10,6 @@
 // - `retain` is `removeAll(where:)` with the test inverted. Access is through `span`,
 //   `mutableSpan`, `withElement` and `updateElement`, not slices or iterators.
 // - `insert` stays within capacity (`Vec::insert` may grow), so the caller reserves.
-// - Zero-sized elements never allocate.
 // No pointer is public. The four private slot helpers hold most of the `unsafe`, so the
 // public operations read as the Rust they port.
 
@@ -40,10 +39,10 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
 
     deinit {
         // SAFETY: the `unsafe` reads below are of `base`, owned by self. Slots 0..<count are
-        // initialised and owned; the block came from Heap (a zero-sized element has no block).
+        // initialised and owned; the block came from Heap.
         if let b = unsafe base {
             unsafe b.deinitialize(count: count)
-            if MemoryLayout<Element>.stride != 0 { unsafe Heap.deallocate(UnsafeMutableRawPointer(b)) }
+            unsafe Heap.deallocate(UnsafeMutableRawPointer(b))
         }
     }
 
@@ -80,13 +79,6 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     /// Moves to a block of exactly `newCap` slots. Allocates before touching anything.
     private mutating func grow(to newCap: Int) throws(AllocError) {
         let stride = MemoryLayout<Element>.stride
-        if stride == 0 {
-            // SAFETY: a zero-sized element is never read or written through memory; any
-            // non-null, aligned address will do.
-            if unsafe base == nil { unsafe base = UnsafeMutablePointer(bitPattern: MemoryLayout<Element>.alignment) }
-            capacity = newCap
-            return
-        }
         let (bytes, overflow) = newCap.multipliedReportingOverflow(by: stride)
         if overflow { throw .noMemory }
         // SAFETY: Heap.allocate returns a raw block or nil; used only below.
@@ -94,9 +86,9 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
         else { throw .noMemory }
         // SAFETY: the block holds `newCap` slots of `Element`, aligned for it.
         let p = unsafe raw.bindMemory(to: Element.self, capacity: newCap)
+        // SAFETY: `old` holds `count` initialised elements; the new block is larger and
+        // disjoint; afterwards the old slots are uninitialised and the block is freed.
         if let old = unsafe base {
-            // SAFETY: `old` holds `count` initialised elements; the new block is larger and
-            // disjoint; afterwards the old slots are uninitialised and the block is freed.
             unsafe p.moveInitialize(from: old, count: count)
             // SAFETY: `old` came from Heap.allocate and nothing refers to it any more.
             unsafe Heap.deallocate(UnsafeMutableRawPointer(old))
@@ -113,7 +105,7 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
         if overflow { throw .noMemory }
         if want <= capacity { return }
         let (doubled, o2) = capacity.multipliedReportingOverflow(by: 2)
-        try grow(to: max(want, o2 ? want : doubled, 4))
+        try grow(to: max(max(want, o2 ? want : doubled), 4))
     }
 
     /// `try_reserve_exact`: grows to exactly `count + additional` if that is more.

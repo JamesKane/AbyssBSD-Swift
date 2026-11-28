@@ -2,7 +2,7 @@
 slice: new/alloc#1
 state: review
 worker: port-worker
-cycles: 1
+cycles: 2
 tests: 10 tests (model test from a fixed seed, drop counting, failure injection with positive and negative controls)
 ---
 
@@ -20,8 +20,8 @@ Deviations from the design:
   the tests compare with `==` in a local, since `#expect` cannot take a `~Copyable` operand.
 - `reserve` does not fall back to the exact size if doubling fails (as `Vec::try_reserve`).
 - `Heap.allocate` returns nil (not a trap) for byteCount <= 0 or a non-power-of-two alignment, as
-  `posix_memalign` returns EINVAL; callers need not pre-check.
-- Zero-sized elements never allocate (`capacity` is whatever was asked).
+  nil for a bad alignment (as EINVAL); size 0 is nil by this module's own choice.
+- No zero-sized-element path: Swift's stride is never 0 (`Void` has stride 1), so `TryArray<Void>` allocates like any other and can fail; ALLOC.md asks for nothing more.
 - `TryArray.init(capacity:)` is exact (`Vec::try_with_capacity`).
 
 Out of scope, a follow-up for the main session: the `Deque` re-base onto `TryArray` and
