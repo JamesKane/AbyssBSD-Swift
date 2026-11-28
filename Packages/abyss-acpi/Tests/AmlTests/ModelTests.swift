@@ -89,10 +89,10 @@ private func seg(_ s: String) -> NameSeg { NameSeg(padded: s)! }
     check(Reference(.local(3, 1)) != Reference(.local(4, 1)))
     check(Reference(.node(Namespace.root)).node == Namespace.root)
     check(Reference(.debug).node == nil)
-    check(Reference(.temp(UniqueBox(.integer(1)))) == Reference(.temp(UniqueBox(.integer(1)))))
-    check(Reference(.index(UniqueBox(.debug), 2)) == Reference(.index(UniqueBox(.debug), 2)))
-    check(Reference(.index(UniqueBox(.debug), 2)) != Reference(.index(UniqueBox(.debug), 3)))
-    check(Reference(.tempIndex(UniqueBox(.integer(1)), 0)).clone() == Reference(.tempIndex(UniqueBox(.integer(1)), 0)))
+    check(Reference(.temp(Boxed(.integer(1)))) == Reference(.temp(Boxed(.integer(1)))))
+    check(Reference(.index(Boxed(.debug), 2)) == Reference(.index(Boxed(.debug), 2)))
+    check(Reference(.index(Boxed(.debug), 2)) != Reference(.index(Boxed(.debug), 3)))
+    check(Reference(.tempIndex(Boxed(.integer(1)), 0)).clone() == Reference(.tempIndex(Boxed(.integer(1)), 0)))
 }
 
 @Test func valueAccessors() {
