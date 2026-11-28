@@ -43,7 +43,12 @@ macOS personality through stage D2. Read [README.md](README.md), then
 - Scoria is superseded by Otorongo (ADR-0005). Don't design against it.
 - The Rust tree's rules about physical machines still hold: don't touch the boards or the X870E
   until the phase that brings them up (S8), and read its `CLAUDE.md` before you do.
-- Ask before committing or pushing.
+- Ask before committing or pushing, with one exception the owner granted on 2026-11-28: the
+  port workflow's agents (`port-worker`, `port-reviewer`, `port-integrator`) may commit on their
+  own worktree branches and on `port/integration`, as docs/PORTING_SPEC.md §5 and §8 describe.
+  They never push, never commit to `main` or any other branch, and never rewrite history except
+  the integrator's `git reset --hard PRE` on `port/integration` after a failed gate. Everything
+  else still asks.
 
 ## Toolchain
 
