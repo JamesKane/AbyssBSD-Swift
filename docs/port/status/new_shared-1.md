@@ -1,6 +1,6 @@
 ---
 slice: new/shared#1
-state: review
+state: ported
 worker: port-worker
 reviewer: port-reviewer
 cycles: 3
