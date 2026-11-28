@@ -51,8 +51,8 @@ public enum Hmac {
                 i += 1
             }
             outer.update(pad.span.extracting(0..<H.blockLength))
-            zeroFill(&k)
-            zeroFill(&pad)
+            wipe(&k, to: InlineArray(repeating: 0))
+            wipe(&pad, to: InlineArray(repeating: 0))
             self.inner = inner
             self.outer = outer
         }

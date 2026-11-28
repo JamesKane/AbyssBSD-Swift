@@ -11,7 +11,7 @@
 //   `wrapping_*` calls are `&+`/`&-`.
 // - `Poly1305` is `~Copyable` (Rust's is `Clone` and has a `Drop` that clears `r`, `pad`, `h`).
 //   `clone()` is the explicit copy the baseline's ChaCha20-Poly1305 needs. Swift 6.4 cannot
-//   write in `deinit` (see Crypto.swift): `finish` clears the key state on the way out and
+//   write in `deinit` (see Crypto.swift): `finish` clears the key state on the way out (it is `mutating`) and
 //   `zeroize()` does it on request.
 // - The hand-written `Debug` is dropped (see Crypto.swift).
 
@@ -135,7 +135,7 @@ public struct Poly1305: ~Copyable {
         }
     }
 
-    public consuming func finish() -> InlineArray<16, UInt8> {
+    public mutating func finish() -> InlineArray<16, UInt8> {
         if fill != 0 {
             var b = InlineArray<16, UInt8>(repeating: 0)
             var i = 0
@@ -200,8 +200,8 @@ public struct Poly1305: ~Copyable {
 
     /// Clears the key and accumulator (what Rust's `Drop` does).
     public mutating func zeroize() {
-        r = InlineArray(repeating: 0)
-        pad = InlineArray(repeating: 0)
-        h = InlineArray(repeating: 0)
+        wipe(&r, to: InlineArray(repeating: 0))
+        wipe(&pad, to: InlineArray(repeating: 0))
+        wipe(&h, to: InlineArray(repeating: 0))
     }
 }

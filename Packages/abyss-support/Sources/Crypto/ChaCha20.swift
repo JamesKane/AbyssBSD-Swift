@@ -117,7 +117,7 @@ public enum ChaCha20 {
 
         /// Clears the key (what Rust's `Drop` does).
         public mutating func zeroize() {
-            zeroFill(&key)
+            wipe(&key, to: InlineArray(repeating: 0))
         }
     }
 }

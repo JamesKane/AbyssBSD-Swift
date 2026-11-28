@@ -93,12 +93,3 @@ func storeBE128<let N: Int>(_ a: inout InlineArray<N, UInt8>, _ o: Int, _ v: UIn
     storeBE64(&a, o + 8, UInt64(truncatingIfNeeded: v))
 }
 
-// MARK: Zero fill
-
-func zeroFill<let N: Int>(_ a: inout InlineArray<N, UInt8>) {
-    var i = 0
-    while i < N {
-        a[i] = 0
-        i += 1
-    }
-}

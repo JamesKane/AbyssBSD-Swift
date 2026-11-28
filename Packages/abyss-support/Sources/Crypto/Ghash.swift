@@ -114,9 +114,9 @@ public struct Ghash: ~Copyable {
 
     /// Clears the key (what Rust's `Drop` does).
     public mutating func zeroize() {
-        h0 = 0
-        h1 = 0
-        h0r = 0
-        h1r = 0
+        wipe(&h0, to: 0)
+        wipe(&h1, to: 0)
+        wipe(&h0r, to: 0)
+        wipe(&h1r, to: 0)
     }
 }

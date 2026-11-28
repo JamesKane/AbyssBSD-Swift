@@ -8,9 +8,9 @@
 // - The module is the caseless enum `ChaCha20Poly1305`; `TAG` and `NONCE` are
 //   `tagLength` and `nonceLength`, and `seal` and `open` are static functions.
 // - `Stream` is `~Copyable`, as in Rust, which clears `key` and `ks` in `Drop`. Swift 6.4
-//   cannot write in `deinit` (see Crypto.swift): `finish` clears them, and `zeroize()`
-//   does so on request. `finish` copies the MAC state with `Poly1305.clone()` as Rust does
-//   (the type has a `Drop`, so Rust could not move the field out).
+//   cannot write in `deinit` (see Crypto.swift): `finish` (mutating) clears them, and `zeroize()`
+//   does so on request. `finish` is `mutating` and calls the MAC's `finish` directly (Rust clones the field because
+//   a `Drop` type cannot be moved out of; a mutating `finish` needs no copy).
 // - The hand-written `Debug` is dropped (see Crypto.swift). `seal` and `open` take the
 //   text as `inout MutableSpan<UInt8>`; `open` returns `false` and leaves `data`
 //   untouched if the tag is wrong.
@@ -57,8 +57,8 @@ public enum ChaCha20Poly1305 {
                 i += 1
             }
             var mac = Poly1305(key: mk)
-            zeroFill(&k0)
-            zeroFill(&mk)
+            wipe(&k0, to: InlineArray(repeating: 0))
+            wipe(&mk, to: InlineArray(repeating: 0))
             mac.update(aad)
             mac.pad16()
             self.key = copy key
@@ -100,21 +100,21 @@ public enum ChaCha20Poly1305 {
         }
 
         /// The tag.
-        public consuming func finish() -> InlineArray<16, UInt8> {
+        public mutating func finish() -> InlineArray<16, UInt8> {
             mac.pad16()
             var lens = InlineArray<16, UInt8>(repeating: 0)
             storeLE64(&lens, 0, aad)
             storeLE64(&lens, 8, len)
             mac.update(lens.span)
-            let tag = mac.clone().finish()
+            let tag = mac.finish()
             zeroize()
             return tag
         }
 
         /// Clears the key, keystream and MAC key (what Rust's `Drop` does).
         public mutating func zeroize() {
-            zeroFill(&key)
-            zeroFill(&ks)
+            wipe(&key, to: InlineArray(repeating: 0))
+            wipe(&ks, to: InlineArray(repeating: 0))
             mac.zeroize()
         }
     }

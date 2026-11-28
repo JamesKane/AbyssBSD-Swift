@@ -263,6 +263,6 @@ public struct Aes: ~Copyable {
 
     /// Clears the round keys (what Rust's `Drop` does).
     public mutating func zeroize() {
-        zeroFill(&rk)
+        wipe(&rk, to: InlineArray(repeating: 0))
     }
 }

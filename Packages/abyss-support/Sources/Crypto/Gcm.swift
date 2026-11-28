@@ -17,7 +17,7 @@
 //   `decrypt` and `finish` each take it as a `borrowing` argument (the same engine every
 //   time, as in Rust, where one `Stream` borrows one engine for its life).
 // - `Stream` is `~Copyable` (no `Clone` in Rust, and `Drop` clears `ks` and `y`; Swift 6.4
-//   cannot write in `deinit`, see Crypto.swift, so `finish` clears them and `zeroize()`
+//   cannot write in `deinit`, see Crypto.swift, so `finish` (mutating) clears them and `zeroize()`
 //   does so on request).
 // - `Soft` is `~Copyable` (its `Aes` and `Ghash` are); its field `ghash` is `gh`, since the
 //   protocol method has that name. The derived `Debug` impls are dropped (see Crypto.swift).
@@ -55,7 +55,7 @@ public enum Gcm {
             var h = InlineArray<16, UInt8>(repeating: 0)
             aes.encryptBlock(&h)
             gh = Ghash(h: h)
-            zeroFill(&h)
+            wipe(&h, to: InlineArray(repeating: 0))
             self.aes = aes
         }
 
@@ -211,7 +211,7 @@ public enum Gcm {
         }
 
         /// The tag.
-        public consuming func finish<E: GcmEngine & ~Copyable>(
+        public mutating func finish<E: GcmEngine & ~Copyable>(
             _ e: borrowing E
         ) -> InlineArray<16, UInt8> {
             if used < 16 {
@@ -240,8 +240,8 @@ public enum Gcm {
 
         /// Clears the keystream and hash state (what Rust's `Drop` does).
         public mutating func zeroize() {
-            zeroFill(&ks)
-            zeroFill(&y)
+            wipe(&ks, to: InlineArray(repeating: 0))
+            wipe(&y, to: InlineArray(repeating: 0))
         }
     }
 
@@ -292,7 +292,7 @@ public enum Gcm {
                 data[whole + i] ^= ks[i]
                 i += 1
             }
-            zeroFill(&ks)
+            wipe(&ks, to: InlineArray(repeating: 0))
         }
         return true
     }
