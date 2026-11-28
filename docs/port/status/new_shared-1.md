@@ -3,7 +3,7 @@ slice: new/shared#1
 state: review
 worker: port-worker
 reviewer: port-reviewer
-cycles: 2
+cycles: 3
 tests: 11 tests (lifetime patterns, equality, tryCopying failure injection with a negative control, 8-OS-thread (Foundation Thread) x 100 000 clone/drop stress, over-aligned element layout)
 ---
 
@@ -35,3 +35,15 @@ Cycle 2: `.relaxed` orderings on the debug counter now carry comments. The stres
 threads. The over-alignment test uses a 16-byte-aligned element, because Swift rejects
 `@_alignment` above 16, so the padding round-up in `offset` cannot be reached with alignment above
 the header's size of 16; only the `max` in `alignment` is exercised.
+
+Cycle 3: the stress test's threads now capture a `Slot` and release their Holder reference before
+`done.signal()`, so live == 0 is deterministic (checked pinned with taskset). The over-alignment
+test is renamed `maxAlignmentElementsAreAligned`.
+
+Reviewer notes: (a) `Heap.failAfter` is a process global also driven by AllocTests, and
+`.serialized` does not order suites against each other. Not fixable inside this slice (needs
+cross-suite exclusion in `Alloc`'s tests or a lock in `Heap`); the comment now says so; route to
+the main session. (b) `~/Projects/OS/rust-to-swift-idioms/repro/RESULTS.md` line 15 (`p_attr`)
+says `@_alignment(64)` compiles; on host 6.4.0 here it is rejected: "cannot increase alignment
+above maximum alignment of 16". That file is outside this repo, so the conflict is noted here
+for the owner rather than edited.

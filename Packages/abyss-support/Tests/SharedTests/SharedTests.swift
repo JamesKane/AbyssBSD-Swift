@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // New: tests for Shared (docs/design/SHARED.md §5). One serialized suite: the live counter and
-// `Heap.failAfter` are globals, so nothing else may allocate through them while a test runs.
+// `Heap.failAfter` are globals. `.serialized` orders tests only within this suite: swift-testing
+// may run it in parallel with AllocTests, which also drives `Heap.failAfter`, so cross-suite
+// exclusion is NOT enforced here (it would need support in `Alloc`; see the status file).
 import Alloc
 import Foundation
 import Shared
@@ -93,7 +95,7 @@ func make(_ a: [UInt8]) -> SharedBytes { SharedBytes(copying: a.span) }
         #expect(addr % UInt(MemoryLayout<UInt64>.alignment) == 0)
     }
 
-    @Test func overAlignedElementsArePadded() {
+    @Test func maxAlignmentElementsAreAligned() {
         let before = SharedDebug.live
         do {
             let src: [Wide16] = [Wide16(a: 7), Wide16(a: 9), Wide16(a: 11)]
@@ -209,16 +211,21 @@ func make(_ a: [UInt8]) -> SharedBytes { SharedBytes(copying: a.span) }
     /// 8 OS threads x 100 000 clone/drop pairs on one value.
     @Test func concurrentCloneDropStress() {
         let expected = 8 * 100_000 * Int(bytes(64)[3])
-        var holder: Holder? = Holder(make(bytes(64)))
-        let h = holder!
+        // Threads capture only `slot`. Each loads the Holder into a local that ends before its
+        // `done.signal()`, so once all 8 signals are in, no thread holds the Holder (closure
+        // teardown after the signal releases only `slot`, which is not the Holder).
+        let slot = Slot(Holder(make(bytes(64))))
         let tally = Tally()
         let done = DispatchSemaphore(value: 0)
         for _ in 0..<8 {
             let t = Thread {
                 var n = 0
-                for _ in 0..<100_000 {
-                    let c = h.value.clone()
-                    n &+= Int(c.span[3])
+                do {
+                    let h = slot.holder!
+                    for _ in 0..<100_000 {
+                        let c = h.value.clone()
+                        n &+= Int(c.span[3])
+                    }
                 }
                 tally.total.wrappingAdd(n, ordering: .sequentiallyConsistent)
                 done.signal()
@@ -228,10 +235,15 @@ func make(_ a: [UInt8]) -> SharedBytes { SharedBytes(copying: a.span) }
         for _ in 0..<8 { done.wait() }
         #expect(tally.total.load(ordering: .sequentiallyConsistent) == expected)
         #expect(SharedDebug.live == 1)
-        holder = nil
-        _ = consume h
+        slot.holder = nil
         #expect(SharedDebug.live == 0)
     }
+}
+
+/// Owns the Holder for the stress test; written only by the main thread after all threads signal.
+final class Slot: @unchecked Sendable {
+    nonisolated(unsafe) var holder: Holder?
+    init(_ h: Holder) { holder = h }
 }
 
 final class Tally: Sendable {
