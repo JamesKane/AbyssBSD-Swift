@@ -147,6 +147,11 @@ extension AmlSuite {
     #expect(AmlError.invalidOpcode(0x5B01).reportedText == "InvalidOpcode(23297)")
     #expect(AmlError.host(.denied).reportedText == "Host(Denied)")
     #expect(AmlError.undefined("\\FOO").reportedText == "Undefined(\"\\\\FOO\")")
+    var controlText = ErrorText()
+    for byte: UInt8 in [0x09, 0x0D, 0x0A, 0x00, 0x01, 0x0F, 0x10, 0x1F, 0x7F, 0x22, 0x27] { controlText.write(byte: byte) }
+    // Escapes: \t \r \n \0, control below and above 0x10, 0x7f, double quote, apostrophe.
+    #expect(AmlError.undefined(controlText).reportedText
+        == "Undefined(\"\\t\\r\\n\\0\\u{1}\\u{f}\\u{10}\\u{1f}\\u{7f}\\\"'\")")
     #expect(AmlError.invalidValue("field update rule").reportedText == "InvalidValue(\"field update rule\")")
 }
 }

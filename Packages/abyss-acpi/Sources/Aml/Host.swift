@@ -21,7 +21,7 @@
 //   `UniqueArray<UInt8>`. `&Value` in `debug` is `borrowing Value`.
 // - `BufferTransfer<'a>` and `GpioAccess<'a>` hold borrowed slices, so they are `~Escapable`
 //   and hold `Span<UInt8>`s; `Option<&[u8]>` is `Span<UInt8>?`. Their derived `Debug` is
-//   dropped (nothing formats them).
+//   dropped (nothing formats them), as is that of `AccessWidth`, `PciAddress` and `RegionAccess`.
 // - `RegionSpace`'s `Oem`/`Reserved` payload cases keep the derived order (variants in
 //   declaration order, then the byte): `Comparable` is written out. `from_u8` and `to_u8`
 //   are `init(byte:)` and `byte`.

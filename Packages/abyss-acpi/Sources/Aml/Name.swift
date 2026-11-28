@@ -16,7 +16,9 @@
 // - `as_str` is `report(to:)`. Rust shows "????" for a segment that is not valid UTF-8, which
 //   only an unvalidated `init(bytes:)` can hold; here that is any byte of 0x80 or more
 //   (a valid multi-byte sequence in a segment is shown as "????" too).
-// - `Debug` equals `Display` for all four types, so one `Reportable` conformance serves both.
+// - `Debug` equals `Display` for `NameSeg`, `NameString` and `AmlPath` (hand-written in Rust), so
+//   one `Reportable` conformance serves both. `Anchor`'s derived `Debug` is dropped (nothing
+//   formats it).
 // - `NameString` and `AmlPath` own a `UniqueArray`, so they are `~Copyable`: Rust's `.clone()`
 //   is `clone()`, and `==` and `<` work on borrowed values (SE-0499). `Hash` is not provided
 //   (no consumer: the baseline hashes `NameSeg` and `NodeId`, never the paths).

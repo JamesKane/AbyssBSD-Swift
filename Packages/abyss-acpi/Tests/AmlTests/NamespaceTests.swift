@@ -229,10 +229,12 @@ extension AmlSuite {
         if n > 64 { break }
     }
     Heap.failAfter(nil)
-    #expect(n <= 64)
+    // The slots reserve fails at n == 1 (root, stray slot, AAAA, B0BB are in), before the push,
+    // so no stray slot is left and the next add gets index 4.
+    #expect(n == 1)
     let before = ns.count
     let d = try ns.add(Namespace.root, seg("DDDD"), .scope)
-    #expect(ns.count == before + 1 && ns.child(Namespace.root, seg("DDDD")) == d)
+    #expect(d.index == 4 && ns.count == before + 1 && ns.child(Namespace.root, seg("DDDD")) == d)
 }
 
 @Test func nodeMutationThroughClosures() throws {

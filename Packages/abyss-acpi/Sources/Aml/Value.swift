@@ -21,7 +21,7 @@
 //   anything else to `?`). `as_str` is `stringBytes` (a `Span<UInt8>`), `as_buffer` is
 //   `bufferBytes`, `as_package` is `packageElements`. The conversions return a fresh
 //   `UniqueArray<UInt8>` (`toBuffer`, `toAmlString`), as `Vec`/`String` were returned.
-// - `Value`'s derived `Debug` is dropped: nothing in this slice prints a value (tests that
+// - The derived `Debug` of `Value`, `IntWidth`, `ObjectType`, `Location` and `Reference` is dropped: nothing in this slice prints a value (tests that
 //   format one in an assertion message use the borrowed value itself).
 // - `ObjectType.from_u8` is `init?(rawValue:)`, since the codes are the raw values.
 // - `str::trim_start` trims Unicode `White_Space`: `trimmedStart` decodes the UTF-8 for it.
