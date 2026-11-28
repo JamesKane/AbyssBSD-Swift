@@ -21,6 +21,7 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     public private(set) var capacity: Int
 
     public init() {
+        // SAFETY: no block yet; `base` is nil exactly while capacity is 0.
         unsafe base = nil
         count = 0
         capacity = 0
@@ -28,6 +29,7 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
 
     /// `Vec::try_with_capacity`: exact.
     public init(capacity: Int) throws(AllocError) {
+        // SAFETY: no block yet; `base` is nil exactly while capacity is 0.
         unsafe base = nil
         count = 0
         self.capacity = 0
@@ -37,9 +39,9 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     public var isEmpty: Bool { count == 0 }
 
     deinit {
+        // SAFETY: the `unsafe` reads below are of `base`, owned by self. Slots 0..<count are
+        // initialised and owned; the block came from Heap (a zero-sized element has no block).
         if let b = unsafe base {
-            // SAFETY: slots 0..<count are initialised and owned; the block came from Heap
-            // (a zero-sized element has no block).
             unsafe b.deinitialize(count: count)
             if MemoryLayout<Element>.stride != 0 { unsafe Heap.deallocate(UnsafeMutableRawPointer(b)) }
         }
@@ -96,8 +98,10 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
             // SAFETY: `old` holds `count` initialised elements; the new block is larger and
             // disjoint; afterwards the old slots are uninitialised and the block is freed.
             unsafe p.moveInitialize(from: old, count: count)
+            // SAFETY: `old` came from Heap.allocate and nothing refers to it any more.
             unsafe Heap.deallocate(UnsafeMutableRawPointer(old))
         }
+        // SAFETY: `p` is the new block, now owning the `count` moved elements.
         unsafe base = p
         capacity = newCap
     }

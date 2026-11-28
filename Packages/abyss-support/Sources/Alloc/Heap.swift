@@ -26,7 +26,8 @@ public enum AllocError: Error, Equatable {
 @safe
 public enum Heap {
     #if !hasFeature(Embedded)
-    // Host only, non-atomic: tests that inject failures run serially.
+    // SAFETY: host only and non-atomic; tests that inject failures run serially
+    // (.serialized), so nothing races on the counter.
     nonisolated(unsafe) private static var budget: Int? = nil
 
     /// Tests: fail the allocation after `n` more succeed (nil = never). Host only.
@@ -38,10 +39,11 @@ public enum Heap {
 
     /// `posix_memalign`, or nil. The one fallible allocation primitive (ADR-0009).
     /// `alignment` is raised to the pointer size, which `posix_memalign` requires, and must
-    /// be a power of two.
+    /// be a power of two; `byteCount <= 0` or any other alignment returns nil (as
+    /// `posix_memalign` returns EINVAL), so a caller need not check them first.
     public static func allocate(byteCount: Int, alignment: Int) -> UnsafeMutableRawPointer? {
-        precondition(byteCount > 0 && alignment > 0 && alignment & (alignment - 1) == 0,
-                     "Heap.allocate: bad size or alignment")
+        // Like posix_memalign (EINVAL), a bad request is a failure, not a trap.
+        if byteCount <= 0 || alignment <= 0 || alignment & (alignment - 1) != 0 { return nil }
         #if !hasFeature(Embedded)
         // SAFETY: as failAfter: a host-only counter that serial tests own.
         if let n = unsafe budget {
@@ -53,6 +55,7 @@ public enum Heap {
         var out: UnsafeMutableRawPointer? = nil
         // SAFETY: `out` is a valid local the callee writes; the C function reads nothing else.
         let rc = unsafe c_posix_memalign(&out, align, byteCount)
+        // SAFETY: `out` was written by the successful call above and is read only on rc == 0.
         return rc == 0 ? unsafe out : nil
     }
 

@@ -60,7 +60,7 @@ func contents(_ a: borrowing TryArray<Int>) -> [Int] {
         var a = TryArray<Int>()
         var model: [Int] = []
         for step in 0..<6000 {
-            switch rng.below(9) {
+            switch rng.below(10) {
             case 0, 1, 2:
                 let v = Int(truncatingIfNeeded: rng.next())
                 try a.tryAppend(v); model.append(v)
@@ -86,18 +86,24 @@ func contents(_ a: borrowing TryArray<Int>) -> [Int] {
             case 7:
                 let m = Int(rng.below(5)) + 2
                 a.removeAll(where: { $0 & 7 == m & 7 }); model.removeAll(where: { $0 & 7 == m & 7 })
-            default:
+            case 8:
                 let n = Int(rng.below(UInt64(model.count + 1)))
                 if rng.below(4) == 0 { a.truncate(to: n); model.removeSubrange(n...) }
                 else {
                     let add = Int(rng.below(20))
                     try a.reserve(add)
                     #expect(a.capacity >= a.count + add)
-                    var m2 = model; m2.reserveCapacity(0)
                 }
+            default:
+                let add = Int(rng.below(20))
+                let before = a.capacity
+                try a.reserveExact(add)
+                if model.count + add > before { #expect(a.capacity == model.count + add, "step \(step)") }
+                else { #expect(a.capacity == before, "step \(step)") }
             }
             #expect(a.count == model.count, "step \(step)")
             #expect(a.count <= a.capacity)
+            if step % 25 == 0 { #expect(contents(a) == model, "contents at step \(step)") }
         }
         #expect(contents(a) == model)
         a.removeAll()
@@ -248,6 +254,7 @@ func contents(_ a: borrowing TryArray<Int>) -> [Int] {
         #expect(p != nil)
         if let p { #expect(UInt(bitPattern: p) % 64 == 0); Heap.deallocate(p) }
         let q = Heap.allocate(byteCount: 8, alignment: 1)  // raised to the pointer size
+        #expect(q != nil)
         if let q { #expect(UInt(bitPattern: q) % 8 == 0); Heap.deallocate(q) }
         Heap.failAfter(0)
         defer { Heap.failAfter(nil) }
