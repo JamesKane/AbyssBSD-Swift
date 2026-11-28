@@ -19,8 +19,8 @@ Deviations from the design:
 - `TryArray: Equatable where Element: Equatable` works on 6.4.0 (a `~Copyable` conformance);
   the tests compare with `==` in a local, since `#expect` cannot take a `~Copyable` operand.
 - `reserve` does not fall back to the exact size if doubling fails (as `Vec::try_reserve`).
-- `Heap.allocate` returns nil (not a trap) for byteCount <= 0 or a non-power-of-two alignment, as
-  nil for a bad alignment (as EINVAL); size 0 is nil by this module's own choice.
+- `Heap.allocate` returns nil (not a trap) for a bad alignment (as EINVAL); size 0 is nil by this
+  module's own choice.
 - No zero-sized-element path: Swift's stride is never 0 (`Void` has stride 1), so `TryArray<Void>` allocates like any other and can fail; ALLOC.md asks for nothing more.
 - `TryArray.init(capacity:)` is exact (`Vec::try_with_capacity`).
 
