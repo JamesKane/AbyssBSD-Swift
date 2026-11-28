@@ -24,7 +24,7 @@ private let resourceHeader = 12
 /// The DMA shared-information layout's length.
 private let dmaSharedInfo = 28
 
-/// A parsed CSRT.
+/// A parsed CSRT. Equal when the group bytes are.
 public struct Csrt: ~Escapable {
     private let groupBytes: Span<UInt8>
 
@@ -123,7 +123,7 @@ public struct Resource: ~Escapable {
     public let data: Span<UInt8>
 
     @_lifetime(copy data)
-    fileprivate init(kind: UInt16, subtype: UInt16, uid: UInt32, data: Span<UInt8>) {
+    public init(kind: UInt16, subtype: UInt16, uid: UInt32, data: Span<UInt8>) {
         self.kind = kind
         self.subtype = subtype
         self.uid = uid
@@ -250,5 +250,11 @@ extension ResourceGroup {
             baseRequestLine: base,
             requestLines: lines)
         return c.requestLines > 0 ? c : nil
+    }
+}
+
+extension Csrt: Equatable {
+    public static func == (a: borrowing Csrt, b: borrowing Csrt) -> Bool {
+        a.groupBytes.contentEquals(b.groupBytes)
     }
 }

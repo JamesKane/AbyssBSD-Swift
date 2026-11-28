@@ -451,3 +451,84 @@ func image(rsdpRevision: UInt8 = 2, xsdtSig: String = "XSDT", tables: [[UInt8]])
     let overlap = try Gtdt(parsing: Sdt(phys: 0, bytes: table("GTDT", revision: 3, body: body).span))
     #expect(overlap.virtualEl2 == nil)
 }
+
+@Test func firmwareAddressNearIntMaxIsUnreachable() throws {
+    let img = image(tables: [table("HPET", body: [UInt8](repeating: 0, count: 20))])
+    let tables = try Tables(mem: ImageMem(img.span), rsdp: 0)
+    let wild: UInt64 = 0x7fff_ffff_ffff_fff0
+    #expect(thrown { _ = try tables.read(wild) } == AcpiError.unreachable(wild))
+    #expect(thrown { _ = try Sdt.read(ImageMem(img.span), at: wild) } == AcpiError.unreachable(wild))
+    // An XSDT entry that wild is one `unreachable` item, and the walk goes on.
+    var patched = img
+    patched.replaceSubrange(0x100 + 36..<0x100 + 44, with: le64(wild))
+    let sum = patched[0x100..<0x100 + 44].reduce(0, &+)
+    patched[0x100 + 9] = patched[0x100 + 9] &- sum
+    let t2 = try Tables(mem: ImageMem(patched.span), rsdp: 0)
+    var walk = t2.iter()
+    #expect(thrown { _ = try walk.next() } == AcpiError.unreachable(wild))
+}
+
+@Test func errorReports() {
+    #expect(AcpiError.unreachable(4096).reportedText == "Unreachable(4096)")
+    #expect(AcpiError.badSignature.reportedText == "BadSignature")
+    #expect(AcpiError.badChecksum(.hpet).reportedText == "BadChecksum([72, 80, 69, 84])")
+    #expect(AcpiError.badLength(.xsdt).reportedText == "BadLength([88, 83, 68, 84])")
+    #expect(AcpiError.acpi1.reportedText == "Acpi1")
+    #expect(AcpiError.malformed(.gasOutOfBounds).reportedText == "Malformed(\"GAS out of bounds\")")
+    #expect(Signature.rsd.reportedText == "[82, 83, 68, 32]")
+    #expect(Malformed.csrtResourceGroup.reportedText == "\"CSRT resource group\"")
+}
+
+@Test func uartKindAndAddressSpaceReports() {
+    #expect(UartKind.ns16550.reportedText == "Ns16550")
+    #expect(UartKind.pl011.reportedText == "Pl011")
+    #expect(UartKind.sbsaGeneric.reportedText == "SbsaGeneric")
+    #expect(UartKind.other(7).reportedText == "Other(7)")
+    #expect(AddressSpace.memory.reportedText == "Memory")
+    #expect(AddressSpace.io.reportedText == "Io")
+    #expect(AddressSpace.pciConfig.reportedText == "PciConfig")
+    #expect(AddressSpace.other(7).reportedText == "Other(7)")
+}
+
+@Test func tableViewsCompareByContent() throws {
+    let fa = table("FACP", body: [UInt8](repeating: 1, count: 20))
+    let fb = table("FACP", body: [UInt8](repeating: 2, count: 20))
+    let ia = ImageMem(fa.span), ib = ImageMem(fb.span)
+    let f1 = try Fadt(parsing: try Sdt.read(ia, at: 0))
+    let f2 = try Fadt(parsing: try Sdt.read(ia, at: 0))
+    let f3 = try Fadt(parsing: try Sdt.read(ib, at: 0))
+    let samef = f1 == f2, difff = f1 != f3
+    #expect(samef && difff)
+
+    let ca = table("CSRT", body: [])
+    let cb = table("CSRT", body: [0, 0, 0, 0])
+    let c1 = try Csrt(parsing: try Sdt.read(ImageMem(ca.span), at: 0))
+    let c2 = try Csrt(parsing: try Sdt.read(ImageMem(ca.span), at: 0))
+    let c3 = try Csrt(parsing: try Sdt.read(ImageMem(cb.span), at: 0))
+    let samec = c1 == c2, diffc = c1 != c3
+    #expect(samec && diffc)
+
+    let ga = table("GTDT", revision: 2, body: [UInt8](repeating: 0, count: 44))
+    let gb = table("GTDT", revision: 3, body: [UInt8](repeating: 0, count: 44))
+    let g1 = try Gtdt(parsing: try Sdt.read(ImageMem(ga.span), at: 0))
+    let g2 = try Gtdt(parsing: try Sdt.read(ImageMem(ga.span), at: 0))
+    let g3 = try Gtdt(parsing: try Sdt.read(ImageMem(gb.span), at: 0))
+    let sameg = g1 == g2, diffg = g1 != g3
+    #expect(sameg && diffg)
+}
+
+@Test func publicInitialisers() {
+    let flags = GtFrameFlags(rawValue: 3)
+    let frame = GtFrame(
+        frameNumber: 1, cntBase: 2, cntEl0Base: 3, physicalGsiv: 4, physicalFlags: flags,
+        virtualGsiv: 5, virtualFlags: flags, secure: false, alwaysOn: true)
+    #expect(frame.cntBase == 2 && frame.alwaysOn)
+    let dog = Watchdog(
+        refreshFrame: 1, controlFrame: 2, gsiv: 3, edgeTriggered: true, activeLow: false, secure: false)
+    #expect(dog.gsiv == 3 && dog.edgeTriggered)
+    let g = Gas(space: .memory, bitWidth: 32, bitOffset: 0, accessSize: 3, address: 0xfed0_0000)
+    let h = Hpet(
+        blockId: HpetBlockId(rawValue: 0), base: g, number: 0, minTick: 0x80,
+        pageProtection: PageProtection(rawValue: 0))
+    #expect(h.minTick == 0x80)
+}

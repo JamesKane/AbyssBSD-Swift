@@ -29,6 +29,17 @@ public struct Hpet: Equatable, Sendable {
     /// Page protection and OEM attributes.
     public var pageProtection: PageProtection
 
+    public init(
+        blockId: HpetBlockId, base: Gas, number: UInt8, minTick: UInt16,
+        pageProtection: PageProtection
+    ) {
+        self.blockId = blockId
+        self.base = base
+        self.number = number
+        self.minTick = minTick
+        self.pageProtection = pageProtection
+    }
+
     /// Parses an HPET table.
     ///
     /// - Throws: `.badSignature` for another table, `.badLength` if the fields

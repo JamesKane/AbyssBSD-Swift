@@ -436,3 +436,9 @@ public struct ArmBootArch: Equatable, Sendable {
     /// `PSCI_USE_HVC`: call PSCI with HVC instead of SMC.
     public var psciUseHvc: Bool { rawValue & 2 != 0 }
 }
+
+extension Fadt: Equatable {
+    public static func == (a: borrowing Fadt, b: borrowing Fadt) -> Bool {
+        a.bytes.contentEquals(b.bytes)
+    }
+}

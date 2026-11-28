@@ -4,7 +4,9 @@
 // The Generic Address Structure (ACPI 6.5 §5.2.3.2).
 //
 // Differences from Rust: `Gas::parse(b, off)` is `Gas(parsing:at:)`; `GAS_LEN` is
-// `gasLength`. The bounds check cannot overflow (`off <= count - 12`).
+// `gasLength`. `AddressSpace` is `Reportable` (Rust's derived `Debug`). The bounds check cannot overflow (`off <= count - 12`).
+
+import Fmt
 
 /// Size of a GAS in a table.
 public let gasLength = 12
@@ -79,6 +81,21 @@ public struct Gas: Equatable, Sendable {
             case 64: return 8
             default: return nil
             }
+        }
+    }
+}
+
+extension AddressSpace: Reportable {
+    /// Rust's derived `Debug`: `Memory`, `Io`, `PciConfig`, `Other(7)`.
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        switch self {
+        case .memory: out.write("Memory")
+        case .io: out.write("Io")
+        case .pciConfig: out.write("PciConfig")
+        case .other(let v):
+            out.write("Other(")
+            out.write(v)
+            out.write(")")
         }
     }
 }

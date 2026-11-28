@@ -2,6 +2,8 @@
 // Port of AbyssBSD-Rust lib/acpi-tables/src/lib.rs (9a63d8e): `Error` and the `[u8; 4]`
 // signatures (see Lib.swift for the differences from Rust that hold module-wide).
 
+import Fmt
+
 /// A four-byte table signature, e.g. `APIC`. Rust's `[u8; 4]`.
 @frozen
 public struct Signature: Equatable, Sendable, BitwiseCopyable {
@@ -50,27 +52,28 @@ public struct Signature: Equatable, Sendable, BitwiseCopyable {
     public static let hpet = Signature("H", "P", "E", "T")
 }
 
-/// A `Malformed` reason: Rust's `&'static str`. Equality compares `id`.
+/// A `Malformed` reason: Rust's `&'static str`. Equality compares `id`. Only this module
+/// makes them (the initialiser is internal), so one id is one message.
 public struct Malformed: Equatable, Sendable {
     /// A number unique to the message, assigned here in order. Next free: 8.
     public let id: UInt16
     /// The message Rust carries.
     public let message: StaticString
 
-    public init(id: UInt16, _ message: StaticString) {
+    init(id: UInt16, _ message: StaticString) {
         self.id = id
         self.message = message
     }
 
     public static func == (a: Malformed, b: Malformed) -> Bool { a.id == b.id }
 
-    static let gasOutOfBounds = Malformed(id: 1, "GAS out of bounds")
-    static let gasAddress = Malformed(id: 2, "GAS address")
-    static let dbg2DeviceEntry = Malformed(id: 3, "DBG2 device entry")
-    static let csrtResourceGroup = Malformed(id: 4, "CSRT resource group")
-    static let csrtResourceDescriptor = Malformed(id: 5, "CSRT resource descriptor")
-    static let gtdtPlatformTimerTooShort = Malformed(id: 6, "GTDT platform timer too short")
-    static let gtdtPlatformTimerLength = Malformed(id: 7, "GTDT platform timer length")
+    public static let gasOutOfBounds = Malformed(id: 1, "GAS out of bounds")
+    public static let gasAddress = Malformed(id: 2, "GAS address")
+    public static let dbg2DeviceEntry = Malformed(id: 3, "DBG2 device entry")
+    public static let csrtResourceGroup = Malformed(id: 4, "CSRT resource group")
+    public static let csrtResourceDescriptor = Malformed(id: 5, "CSRT resource descriptor")
+    public static let gtdtPlatformTimerTooShort = Malformed(id: 6, "GTDT platform timer too short")
+    public static let gtdtPlatformTimerLength = Malformed(id: 7, "GTDT platform timer length")
 }
 
 /// Why a table was rejected.
@@ -87,4 +90,56 @@ public enum AcpiError: Error, Equatable, Sendable {
     case acpi1
     /// A field holds a value the parser cannot use.
     case malformed(Malformed)
+}
+
+// Rust's derived `Debug`: `Unreachable(4096)`, `BadChecksum([72, 80, 69, 84])`,
+// `Malformed("GAS out of bounds")`. The messages are ASCII without quotes or escapes.
+
+extension Signature: Reportable {
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        out.write("[")
+        out.write(self[0])
+        out.write(", ")
+        out.write(self[1])
+        out.write(", ")
+        out.write(self[2])
+        out.write(", ")
+        out.write(self[3])
+        out.write("]")
+    }
+}
+
+extension Malformed: Reportable {
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        out.write("\"")
+        out.write(message)
+        out.write("\"")
+    }
+}
+
+extension AcpiError: Reportable {
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        switch self {
+        case .unreachable(let pa):
+            out.write("Unreachable(")
+            out.write(pa)
+            out.write(")")
+        case .badSignature:
+            out.write("BadSignature")
+        case .badChecksum(let sig):
+            out.write("BadChecksum(")
+            out.write(sig)
+            out.write(")")
+        case .badLength(let sig):
+            out.write("BadLength(")
+            out.write(sig)
+            out.write(")")
+        case .acpi1:
+            out.write("Acpi1")
+        case .malformed(let why):
+            out.write("Malformed(")
+            out.write(why)
+            out.write(")")
+        }
+    }
 }

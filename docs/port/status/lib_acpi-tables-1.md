@@ -2,8 +2,8 @@
 slice: lib/acpi-tables#1
 state: review
 worker: port-worker
-cycles: 0
-tests: 0 of 0 Rust tests ported (the slice has none; 13 new Swift tests cover its code)
+cycles: 1
+tests: 0 of 0 Rust tests ported (the slice has none; 18 new Swift tests cover its code)
 ---
 
 Deviations from Rust: all listed in the header comments of Lib.swift (module-wide) and of each file.
@@ -25,8 +25,26 @@ In short:
   extension of `Tables` using `SerialPort`/`UartKind` from Lib.swift, plus `Malformed` ids from 8.
 - `Sdt.read` and `Tables.init` treat a `PhysMem` that returns fewer bytes than asked as `.unreachable`
   where Rust would panic on the index (trust boundary of the trait, defensive only).
-- Derived `Debug` dropped everywhere (nothing formats these types); derived `PartialEq` kept as `Equatable`
-  (content comparison for the types that hold a slice).
+- Derived `Debug` is a hand-written `Reportable` on the printed types only, matching Rust's derived output:
+  `AcpiError` (`Unreachable(4096)`, `BadChecksum([72, 80, 69, 84])`, `Malformed("GAS out of bounds")`),
+  `Signature`, `Malformed`, `UartKind`, `AddressSpace` (kernel/src/acpi.rs:39,84,94; loader-efi devices.rs:49,51).
+  Audit of the other consumers (kernel, sys/acpi, drivers/smmu) found no `{:?}` of any other type of this slice.
+  Derived `PartialEq` is `Equatable` on every type that has it, content-comparing where a slice is held
+  (`Sdt`, `Csrt`, `Fadt`, `Gtdt`, `ResourceGroup`, `Resource`, `GtBlock`, `PlatformTimer`).
+- `Malformed.init` is internal (only this module mints reasons, so id equality is message equality); the
+  reason constants are public. Slice #2 adds ids from 8.
+- All-`pub`-field structs have public memberwise initialisers: `Gas`, `PmTimer`, `DmaController`,
+  `TimerInterrupt`, `GtFrame`, `Watchdog`, `Hpet`, `Resource`.
+- `~Escapable` and statics (reviewer item 3). Probed on 6.4.0 (`swiftc -enable-experimental-feature Lifetimes
+  -typecheck`): a `~Escapable` struct whose init is `@_lifetime(immortal)` can be a global `let`/`var`, also
+  as `Optional`; a `PhysMem` conformer with an immortal init (the kernel's DMAP) gives `Tables(mem:rsdp:)` an
+  immortal lifetime by `@_lifetime(copy mem)`, and `nonisolated(unsafe) var tables: Tables<DmapMem>?`
+  compiles and `tables?.find(..)` works. Consequence: the kernel cannot use a generic `Once<T>` (needs
+  `T: Escapable`); it keeps its own optional global. A struct holding one must itself be `~Escapable`.
+  Probe source: p4.swift (PM protocol, T<M>, Dmap with immortal init, `nonisolated(unsafe) var tables: T<Dmap>?`).
+- `Sdt.read` accepts a span that is at least 36 bytes even if shorter than the length field, as Rust does with
+  whatever `mem.bytes` returns (the comment now says so); `SpanMemory.bytes` uses `addingReportingOverflow`
+  (Rust `checked_add`), tested with an address near `Int.max`.
 - New: `SpanMemory`, a `PhysMem` over a `Span<UInt8>` at a base address. The generated test target has no
   `Lifetimes` feature, so a test cannot declare its own `~Escapable` memory; slice #3's testutil can use it.
 - Rust's `Option<&[u8]>` `.get(a..b)` is the internal `Span.get(_:_:)`; `unwrap_or(&[])` is `tail(from:)`.
@@ -38,7 +56,7 @@ Arithmetic: every `+` was checked. Offsets from u32 fields are `Int` (64-bit), s
 `saturating_mul(8)` is `UInt8(clamping:)`; the one narrowing `as` (`BlockId` fields) is `truncatingIfNeeded`.
 
 Tests not carried over: none (the slice has no `#[test]`; `testutil.rs` and `tests/*.rs` belong to slices #3
-and #4). The 13 tests in AcpiTablesTests.swift are new and exercise the slice (sdt/tables, GAS, HPET, FADT,
+and #4). The 18 tests in AcpiTablesTests.swift are new and exercise the slice (sdt/tables, GAS, HPET, FADT,
 CSRT, DBG2, GTDT, the shared `Entries` walk through GTDT). The Swift Testing macros reject `~Escapable`
 operands, so the tests copy results into locals and use `thrown`/`expectNone` helpers.
 

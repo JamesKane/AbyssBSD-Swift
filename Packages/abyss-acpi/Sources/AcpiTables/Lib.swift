@@ -40,21 +40,32 @@
 //   message), because `StaticString` is not `Equatable` and reading one needs
 //   `unsafe`; two values are equal when their ids are. The ids are assigned in
 //   `AcpiError.swift`.
-// - Derived `Debug` is dropped on every type (nothing formats them), and derived
-//   `PartialEq`/`Eq` stay as `Equatable` where the type holds a slice: it compares
-//   the bytes' contents, as Rust does.
+// - Derived `Debug` is a hand-written `Reportable` on the types the baseline prints:
+//   `AcpiError` (with `Signature` and `Malformed`), `UartKind` and `AddressSpace`
+//   (kernel/src/acpi.rs, boot/loader-efi/src/devices.rs). The others are never
+//   formatted, so they have none. Derived `PartialEq`/`Eq` stay as `Equatable`;
+//   where the type holds a slice it compares the bytes' contents, as Rust does.
+// - Lifetimes and statics. A `~Escapable` value can live in a global on 6.4.0 when it is
+//   built with an `@_lifetime(immortal)` initialiser (probe in the status file): a
+//   conformer of `PhysMem` for the DMAP has one, and `Tables(mem:rsdp:)` copies its
+//   lifetime, so `nonisolated(unsafe) var tables: Tables<DmapMem>?` works. Generic
+//   holders such as a `Once<T>` need `T: Escapable`, so the kernel keeps its own
+//   optional global instead of Rust's `Once<Option<Tables<'static, _>>>`.
 // - Field tuples-structs like `FadtFlags(pub u32)` are structs with a `rawValue`.
 //   `const fn` accessors and `Option`-returning methods without arguments are
 //   computed properties.
-// - `PhysMem.bytes(at:length:)` is trusted to return exactly `length` bytes. `Sdt.read`
-//   treats a shorter span than the 36-byte header (or than the table's length field)
-//   as `.unreachable`, where Rust would index out of range and panic.
+// - `PhysMem.bytes(at:length:)` is trusted to return `length` bytes, as in Rust, which uses
+//   whatever it returns. `Sdt.read` treats a span shorter than the 36-byte header as
+//   `.unreachable`, where Rust would index out of range and panic; a span between 36
+//   and `length - 1` bytes is accepted and checksummed as it is, as in Rust.
 // - `console_uart` is not here: it calls `spcr.parse`, which lives in slice
 //   lib/acpi-tables#2. That slice adds it (extension of `Tables`, with `SerialPort`
 //   and `UartKind` from this file).
 // - Rust's `Tables` derives `Copy`; this one is copyable when `M` is. `Tables.mem()`
 //   and `Tables.xsdt()` are the stored properties `mem` and `xsdt`.
 // - `SpanMemory` is new: a `PhysMem` over a span, for tests.
+
+import Fmt
 
 /// Read access to physical memory holding ACPI tables.
 public protocol PhysMem: ~Escapable {
@@ -80,7 +91,10 @@ public struct SpanMemory: PhysMem, ~Escapable {
     @_lifetime(copy self)
     public func bytes(at pa: UInt64, length: Int) -> Span<UInt8>? {
         guard pa >= base, let off = Int(exactly: pa - base) else { return nil }
-        return image.get(off, off + length)
+        // Rust's `start.checked_add(len)?`: a firmware address near `Int.max` is `nil`.
+        let (end, overflow) = off.addingReportingOverflow(length)
+        guard !overflow else { return nil }
+        return image.get(off, end)
     }
 }
 
@@ -414,6 +428,21 @@ public enum UartKind: Equatable, Sendable {
         case 0x0003: self = .pl011
         case 0x000d, 0x000e: self = .sbsaGeneric
         default: self = .other(v)
+        }
+    }
+}
+
+extension UartKind: Reportable {
+    /// Rust's derived `Debug`: `Ns16550`, `Pl011`, `SbsaGeneric`, `Other(7)`.
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        switch self {
+        case .ns16550: out.write("Ns16550")
+        case .pl011: out.write("Pl011")
+        case .sbsaGeneric: out.write("SbsaGeneric")
+        case .other(let v):
+            out.write("Other(")
+            out.write(v)
+            out.write(")")
         }
     }
 }

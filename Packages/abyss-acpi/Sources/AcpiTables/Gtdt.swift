@@ -305,6 +305,22 @@ public struct GtFrame: Equatable, Sendable {
     public var secure: Bool
     /// The frame keeps counting in all power states.
     public var alwaysOn: Bool
+
+    public init(
+        frameNumber: UInt8, cntBase: UInt64, cntEl0Base: UInt64, physicalGsiv: UInt32,
+        physicalFlags: GtFrameFlags, virtualGsiv: UInt32, virtualFlags: GtFrameFlags,
+        secure: Bool, alwaysOn: Bool
+    ) {
+        self.frameNumber = frameNumber
+        self.cntBase = cntBase
+        self.cntEl0Base = cntEl0Base
+        self.physicalGsiv = physicalGsiv
+        self.physicalFlags = physicalFlags
+        self.virtualGsiv = virtualGsiv
+        self.virtualFlags = virtualFlags
+        self.secure = secure
+        self.alwaysOn = alwaysOn
+    }
 }
 
 /// An SBSA generic watchdog.
@@ -321,6 +337,18 @@ public struct Watchdog: Equatable, Sendable {
     public var activeLow: Bool
     /// The watchdog is secure.
     public var secure: Bool
+
+    public init(
+        refreshFrame: UInt64, controlFrame: UInt64, gsiv: UInt32, edgeTriggered: Bool,
+        activeLow: Bool, secure: Bool
+    ) {
+        self.refreshFrame = refreshFrame
+        self.controlFrame = controlFrame
+        self.gsiv = gsiv
+        self.edgeTriggered = edgeTriggered
+        self.activeLow = activeLow
+        self.secure = secure
+    }
 }
 
 @_lifetime(copy raw)
@@ -373,4 +401,10 @@ private func frame(_ b: Span<UInt8>) -> GtFrame? {
         virtualFlags: GtFrameFlags(rawValue: virtualFlags),
         secure: common & 1 != 0,
         alwaysOn: common & 2 != 0)
+}
+
+extension Gtdt: Equatable {
+    public static func == (a: borrowing Gtdt, b: borrowing Gtdt) -> Bool {
+        a.revision == b.revision && a.bytes.contentEquals(b.bytes)
+    }
 }
