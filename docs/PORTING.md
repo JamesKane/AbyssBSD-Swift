@@ -115,7 +115,7 @@ Nested crates are counted once: `kernel` excludes `kernel/table`, and `arch/*` e
 | `lib/acpi-platform` | 417 | 4 | 0 | abyss-acpi (AcpiPlatform) | lib | L0 | 1 | — |
 | `lib/acpi-tables` | 6772 | 84 | 0 | abyss-acpi (AcpiTables) | lib | L0 | 4 | in progress (1/4) |
 | `lib/addr` | 210 | 2 | 0 | abyss-support (Addr) | lib | L0 | 1 | ported |
-| `lib/aml` | 12051 | 88 | 0 | abyss-acpi (Aml) | lib | L0 | 8 | in progress (0/8) |
+| `lib/aml` | 12051 | 88 | 0 | abyss-acpi (Aml) | lib | L0 | 8 | — |
 | `lib/amdgpu` | 14231 | 195 | 0 | abyss-gpu (Amdgpu) | lib | L0 | 9 | — |
 | `lib/crc` | 166 | 5 | 0 | abyss-support (Crc) | lib | L0 | 1 | ported |
 | `lib/crypto` | 2414 | 14 | 0 | abyss-support (Crypto) | lib | L0 | 2 | in progress (1/2) |
