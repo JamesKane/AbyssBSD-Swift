@@ -1,8 +1,9 @@
 ---
 slice: lib/guid#1
-state: review
+state: ported
 worker: port-worker
-cycles: 2
+reviewer: port-reviewer
+cycles: 3
 tests: 9 of 9 Rust tests ported
 ---
 

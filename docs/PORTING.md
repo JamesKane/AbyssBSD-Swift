@@ -132,7 +132,7 @@ Nested crates are counted once: `kernel` excludes `kernel/table`, and `arch/*` e
 | `lib/geom` | 5505 | 30 | 0 | abyss-formats (Geom) | lib | L0 | 4 | — |
 | `lib/font` | 2336 | 9 | 0 | abyss-formats (Font) | lib | L0 | 2 | — |
 | `lib/gpt` | 523 | 4 | 0 | abyss-formats (Gpt) | lib | L0 | 1 | — |
-| `lib/guid` | 488 | 9 | 0 | abyss-support (Guid) | lib | L0 | 1 | — |
+| `lib/guid` | 488 | 9 | 0 | abyss-support (Guid) | lib | L0 | 1 | ported |
 | `lib/hid` | 2019 | 12 | 0 | abyss-formats (Hid) | lib | L0 | 2 | — |
 | `lib/idregs` | 1034 | 12 | 0 | abyss-support (Idregs) | lib | L0 | 1 | — |
 | `lib/intmap` | 502 | 2 | 0 | abyss-support (Intmap) | lib | L0 | 1 | — |
