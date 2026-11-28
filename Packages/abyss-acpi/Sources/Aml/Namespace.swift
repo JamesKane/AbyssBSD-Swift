@@ -29,9 +29,9 @@
 //   `retain` is `removeAll(where:)`.
 // - `slots` and every node's `children` are `Alloc.TryArray` (ALLOC.md §3): Rust's
 //   `try_reserve(1).map_err(|_| NoMemory)` is `reserve(1)` then `append`, so `add` throws
-//   `noMemory`. Rust reserved `children` after it had pushed the slot, which leaves a stray
-//   slot on failure; `add` reserves `children` (and `slots`) before it changes anything, so a
-//   failed `add` leaves the namespace unchanged. The `u32::try_from(slots.len())` check is kept.
+//   `noMemory`. `add` keeps Rust's order (slot first, then the parent's `children` reserve), so a
+//   failed `children` reserve leaves a stray slot, as in Rust. The `u32::try_from(slots.len())`
+//   check is kept.
 
 import Alloc
 import Shared
@@ -358,9 +358,8 @@ struct Namespace: ~Copyable {
             throw .alreadyExists
         }
         guard let pi = slotIndex(parent) else { throw .notFound }
-        // Reserve before changing anything (see the header): a failed `add` changes nothing.
-        do { try slots.updateElement(at: pi) { (s: inout Slot) throws(AllocError) in try s.node.children.reserve(1) } }
-        catch { throw .noMemory }
+        // Rust's order: the slot first, then the parent's `children` reserve. A failed
+        // reserve leaves the slot (holding the node) behind, as in Rust.
         let reused = free.popLast()
         if reused == nil {
             guard UInt32(exactly: slots.count) != nil else { throw .noMemory }
@@ -380,6 +379,8 @@ struct Namespace: ~Copyable {
             id = NodeId(index: UInt32(slots.count), generation: 0)
             slots.append(Slot(generation: 0, alive: true, node: node))
         }
+        do { try slots.updateElement(at: pi) { (s: inout Slot) throws(AllocError) in try s.node.children.reserve(1) } }
+        catch { throw .noMemory }
         slots.updateElement(at: pi) { (s: inout Slot) in s.node.children.append(id) }
         live += 1
         return id

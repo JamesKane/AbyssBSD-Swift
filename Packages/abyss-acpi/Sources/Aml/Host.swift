@@ -335,7 +335,7 @@ extension HostError: Reportable {
 }
 
 /// Operating system services the interpreter needs.
-public protocol Host {
+public protocol Host: ~Copyable {
     /// Reads from an operation region.
     ///
     /// - Throws: Whatever `HostError` describes the failure; the AML operation that
@@ -395,7 +395,7 @@ public protocol Host {
                             oemTableId: Span<UInt8>) -> (address: UInt64, length: UInt64)?
 }
 
-extension Host {
+extension Host where Self: ~Copyable {
     public mutating func transfer(_ req: borrowing BufferTransfer) throws(HostError) -> UniqueArray<UInt8> {
         throw .unsupported
     }

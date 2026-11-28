@@ -144,12 +144,15 @@ private func makeValue(_ key: Substring) -> Value {
 }
 
 @Test func goldenAssembler() throws {
+    #expect(try rows("pkg_len").count == 16)
     for (input, output) in try rows("pkg_len") {
         #expect(hex(Asm.pkgLen(Int(input)!)) == output, "pkg_len \(input)")
     }
+    #expect(try rows("int").count == 10)
     for (input, output) in try rows("int") {
         #expect(hex(Asm.int(UInt64(input)!)) == output, "int \(input)")
     }
+    #expect(try rows("name").count == 11)
     for (input, output) in try rows("name") {
         let n = String(decoding: unhex(input), as: UTF8.self)
         #expect(hex(Asm.name(n)) == output, "name \(input)")

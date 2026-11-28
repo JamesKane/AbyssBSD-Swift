@@ -146,6 +146,7 @@ extension AmlSuite {
     #expect(AmlError.invalidValue("x") != AmlError.unsupported("x"))
     #expect(AmlError.invalidOpcode(0x5B01).reportedText == "InvalidOpcode(23297)")
     #expect(AmlError.host(.denied).reportedText == "Host(Denied)")
-    #expect(AmlError.undefined("\\FOO").reportedText == "Undefined(\\FOO)")
+    #expect(AmlError.undefined("\\FOO").reportedText == "Undefined(\"\\\\FOO\")")
+    #expect(AmlError.invalidValue("field update rule").reportedText == "InvalidValue(\"field update rule\")")
 }
 }

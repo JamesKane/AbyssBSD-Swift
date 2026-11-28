@@ -206,27 +206,33 @@ extension AmlSuite {
     #expect(SharedDebug.live == base)  // the last handle went with the last node
 }
 
-@Test func addThrowsNoMemoryAndChangesNothing() throws {
+@Test func addThrowsNoMemoryLikeRust() throws {
     var ns = Namespace()
     defer { Heap.failAfter(nil) }
-    // The root has no children yet, so the first add must allocate for them.
+    // The root has no children yet, so the first add must allocate for them. As in Rust, the
+    // slot is taken first, so the failed add leaves a stray slot behind (not counted, not a child).
     Heap.failAfter(0)
     #expect(throws: AmlError.noMemory) { try ns.add(Namespace.root, seg("AAAA"), .scope) }
     Heap.failAfter(nil)
     #expect(ns.count == 1 && ns.childCount(Namespace.root) == 0)
     #expect(ns.child(Namespace.root, seg("AAAA")) == nil)
-    // Fill the slots' capacity (the root and three more), then the slot array must grow.
+    // The next add succeeds (negative control) and gets the index after the stray slot.
     let a = try ns.add(Namespace.root, seg("AAAA"), .scope)
-    _ = try ns.add(Namespace.root, seg("BBBB"), .scope)
-    _ = try ns.add(Namespace.root, seg("CCCC"), .scope)
-    Heap.failAfter(0)
-    #expect(throws: AmlError.noMemory) { try ns.add(Namespace.root, seg("DDDD"), .scope) }
+    #expect(a.index == 2 && ns.count == 2 && ns.child(Namespace.root, seg("AAAA")) == a)
+    // Exhaust the slots' capacity, then the slot array must grow and fail.
+    var n = 0
+    while true {
+        Heap.failAfter(0)
+        let name = seg("B" + String(n) + "BB")
+        if (try? ns.add(Namespace.root, name, .scope)) == nil { break }
+        n += 1
+        if n > 64 { break }
+    }
     Heap.failAfter(nil)
-    #expect(ns.count == 4 && ns.childCount(Namespace.root) == 3)
-    #expect(ns.child(Namespace.root, seg("DDDD")) == nil && ns.child(Namespace.root, at: 0) == a)
-    // The same add succeeds once memory is back (negative control).
+    #expect(n <= 64)
+    let before = ns.count
     let d = try ns.add(Namespace.root, seg("DDDD"), .scope)
-    #expect(ns.count == 5 && ns.child(Namespace.root, seg("DDDD")) == d)
+    #expect(ns.count == before + 1 && ns.child(Namespace.root, seg("DDDD")) == d)
 }
 
 @Test func nodeMutationThroughClosures() throws {

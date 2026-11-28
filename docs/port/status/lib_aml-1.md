@@ -2,7 +2,7 @@
 slice: lib/aml#1
 state: review
 worker: port-worker
-cycles: 1
+cycles: 2
 tests: 0 of 0 Rust tests ported (the slice's files hold no #[test]; the crate's tests live in src/tests/ and belong to later slices)
 ---
 
@@ -22,10 +22,12 @@ Cycle 1 (owner rulings of 2026-11-28, ADR-0009):
   which the failure-injection test (`Heap.failAfter(0)`, both the children and the slots paths)
   checks. `Namespace.init` traps on OOM (Rust `vec![root]`).
 - `Boxed<T>` is now a typealias of `TryArray<T>` with a `Box::new` init and a `value` accessor
-  (UniqueBox stays unused; the recursive `Location`/`Value` blow-up is the known one). Finding,
-  needs no probe of its own but is worth pinning: a `fatalError` path inside an `init` that has
-  built `self` as `TryArray<Location>` crashes 6.4.0 Embedded IRGen (`hasValidSignatureForEmbedded`
-  assertion on the TryArray deinit); `init` delegating to a static factory compiles.
+  (UniqueBox stays unused; the recursive `Location`/`Value` blow-up is the known one). Finding, OWED A PROBE by the owner
+  (I cannot write `tools/probes`): a `fatalError` path inside an `init` that has built `self` as
+  `TryArray<Location>` crashes 6.4.0 Embedded IRGen (`hasValidSignatureForEmbedded` assertion on
+  the TryArray deinit). Minimal shape: `struct S: ~Copyable { var a: TryArray<Loc>;
+  init(x: Int) { a = TryArray(); if x < 0 { fatalError() } } }` built with `-enable-experimental-feature
+  Embedded`; an `init` that delegates to a static factory compiles instead.
   `tools/dev embedded Aml` passes on both arches under the 8G cap.
 - `RegionSpace` is `Reportable` (`report(to:)`: case names, `Oem(n)`, `Reserved(n)`).
 - `withChildren` borrows the children's span in place (compiles; no allocation).
@@ -35,3 +37,9 @@ Cycle 1 (owner rulings of 2026-11-28, ADR-0009):
 Tests not carried over: none (there are none in this slice's files).
 Notes for the reviewer: `Tests/AmlTests/Fixtures/golden.tsv` is Rust's output; I re-ran the
 generator from the README against the baseline and it reproduced byte for byte.
+
+Cycle 2 (review): `AmlError.report` now writes text payloads as Rust's `str` Debug (quotes,
+escapes; tests pin `Undefined("\\FOO")` and `InvalidValue("field update rule")`). Golden loops
+assert their row counts (16, 10, 11). `Host` is `~Copyable`. `Namespace.add` restores Rust's
+order (slot first, then the children reserve); a failed children reserve leaves a stray slot as in
+Rust, and the old "changes nothing" deviation is gone.

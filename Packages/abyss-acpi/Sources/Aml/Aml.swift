@@ -118,6 +118,36 @@ extension ErrorText: Reportable {
     }
 }
 
+extension ErrorText {
+    /// Writes the text as Rust's `Debug` for `str` does: in double quotes, with tab, CR, LF,
+    /// NUL, backslash and the quote escaped (`'` is not escaped in a `str`). Payloads are
+    /// ASCII; any other byte is written as `\\u{xx}`.
+    func reportQuoted(to out: inout some TextOutput & ~Copyable) {
+        out.write(byte: 0x22)
+        var i = 0
+        while i < count {
+            let b = bytes[i]
+            switch b {
+            case 0x22, 0x5C: out.write(byte: 0x5C); out.write(byte: b)
+            case 0x09: out.write("\\t")
+            case 0x0A: out.write("\\n")
+            case 0x0D: out.write("\\r")
+            case 0x00: out.write("\\0")
+            case 0x20...0x7E: out.write(byte: b)
+            default:
+                // Non-ASCII or control: Rust writes `\u{..}` per scalar; payloads here are
+                // ASCII, so a byte outside printable ASCII is written as `\u{xx}`.
+                out.write("\\u{")
+                if b >= 0x10 { out.write(byte: b >> 4 < 10 ? 0x30 + (b >> 4) : 0x57 + (b >> 4)) }
+                out.write(byte: b & 15 < 10 ? 0x30 + (b & 15) : 0x57 + (b & 15))
+                out.write("}")
+            }
+            i += 1
+        }
+        out.write(byte: 0x22)
+    }
+}
+
 /// Why AML could not be loaded or evaluated.
 public enum AmlError: Error, Sendable, Equatable, BitwiseCopyable {
     /// The AML ended in the middle of a term.
@@ -190,8 +220,8 @@ extension AmlError: Reportable {
         case .badPkgLength: out.write("BadPkgLength")
         case .invalidName: out.write("InvalidName")
         case .invalidOpcode(let op): out.write("InvalidOpcode("); out.write(op); out.write(")")
-        case .invalidValue(let t): out.write("InvalidValue("); out.write(t); out.write(")")
-        case .undefined(let t): out.write("Undefined("); out.write(t); out.write(")")
+        case .invalidValue(let t): out.write("InvalidValue("); t.reportQuoted(to: &out); out.write(")")
+        case .undefined(let t): out.write("Undefined("); t.reportQuoted(to: &out); out.write(")")
         case .notFound: out.write("NotFound")
         case .alreadyExists: out.write("AlreadyExists")
         case .typeMismatch: out.write("TypeMismatch")
@@ -212,9 +242,9 @@ extension AmlError: Reportable {
         case .danglingReference: out.write("DanglingReference")
         case .noMemory: out.write("NoMemory")
         case .host(let e): out.write("Host("); out.write(e); out.write(")")
-        case .unsupported(let t): out.write("Unsupported("); out.write(t); out.write(")")
-        case .badTable(let t): out.write("BadTable("); out.write(t); out.write(")")
-        case .badResource(let t): out.write("BadResource("); out.write(t); out.write(")")
+        case .unsupported(let t): out.write("Unsupported("); t.reportQuoted(to: &out); out.write(")")
+        case .badTable(let t): out.write("BadTable("); t.reportQuoted(to: &out); out.write(")")
+        case .badResource(let t): out.write("BadResource("); t.reportQuoted(to: &out); out.write(")")
         case .internal: out.write("Internal")
         }
     }
