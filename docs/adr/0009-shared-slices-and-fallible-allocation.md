@@ -68,6 +68,11 @@ for what the Rust code did.
 
 - `lib/aml#1` reopens. `Method.data` and `FieldUnit.connection` become `SharedBytes`; the blob store
   goes; the two `Namespace.add` growth sites use `TryArray.reserve`.
+- The whole-life rule binds the slice that **declares** a type, not the one that grows it. A field
+  or payload that any later slice `try_reserve`s is a `TryArray` from its declaring slice on, and
+  the later slice only adds the fallible reserve. For `lib/aml#1` (owner ruling, 2026-11-28):
+  `Value.buffer`, `Value.package` (grown in `interp/exec.rs`, `lib/aml#3`) and `NameString.segs`
+  (grown in `stream.rs`, `lib/aml#2`) are `TryArray`s in #1.
 - Every later slice with `Arc<[`…`]>` or `try_reserve` in its Rust waits for `new/shared` or
   `new/alloc` in the plan.
 - `lib/rt`'s port must provide the strong, trapping `swift_slowAlloc`. A `selftest` control proves
