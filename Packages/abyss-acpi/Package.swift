@@ -16,6 +16,7 @@ let package = Package(
     name: "abyss-acpi",
     products: [
         .library(name: "AcpiTables", targets: ["AcpiTables"]),
+        .library(name: "Aml", targets: ["Aml"]),
     ],
     dependencies: [
         .package(path: "../abyss-support"),
@@ -23,5 +24,7 @@ let package = Package(
     targets: [
         .target(name: "AcpiTables", dependencies: [.product(name: "Fmt", package: "abyss-support")], swiftSettings: lib),
         .testTarget(name: "AcpiTablesTests", dependencies: ["AcpiTables"]),
+        .target(name: "Aml", dependencies: [.product(name: "Alloc", package: "abyss-support"), .product(name: "Collections", package: "abyss-support"), .product(name: "Fmt", package: "abyss-support"), .product(name: "Shared", package: "abyss-support")], swiftSettings: lib),
+        .testTarget(name: "AmlTests", dependencies: ["Aml"], resources: [.copy("Fixtures")]),
     ]
 )
