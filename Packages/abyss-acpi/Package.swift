@@ -15,13 +15,13 @@ let lib: [SwiftSetting] = [
 let package = Package(
     name: "abyss-acpi",
     products: [
-        .library(name: "Aml", targets: ["Aml"]),
+        .library(name: "AcpiTables", targets: ["AcpiTables"]),
     ],
     dependencies: [
         .package(path: "../abyss-support"),
     ],
     targets: [
-        .target(name: "Aml", dependencies: [.product(name: "Collections", package: "abyss-support"), .product(name: "Fmt", package: "abyss-support")], swiftSettings: lib),
-        .testTarget(name: "AmlTests", dependencies: ["Aml"], resources: [.copy("Fixtures")]),
+        .target(name: "AcpiTables", dependencies: [.product(name: "Fmt", package: "abyss-support")], swiftSettings: lib),
+        .testTarget(name: "AcpiTablesTests", dependencies: ["AcpiTables"]),
     ]
 )

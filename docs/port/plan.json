@@ -340,6 +340,7 @@
       "lib/devtree",
       "lib/panthor",
       "lib/regs",
+      "new/alloc",
       "new/collections",
       "new/fmt",
       "sys/bus",
@@ -676,8 +677,10 @@
       "lib/smbios",
       "lib/ufs",
       "lib/ustar",
+      "new/alloc",
       "new/collections",
       "new/fmt",
+      "new/shared",
       "sys/acpi",
       "sys/aio",
       "sys/bufcache",
@@ -807,8 +810,10 @@
       "new/fmt"
     ],
     "lib/aml" : [
+      "new/alloc",
       "new/collections",
-      "new/fmt"
+      "new/fmt",
+      "new/shared"
     ],
     "lib/cd9660" : [
       "new/fmt"
@@ -877,6 +882,7 @@
     "lib/iommu" : [
       "lib/addr",
       "lib/pt",
+      "new/alloc",
       "new/collections",
       "new/fmt"
     ],
@@ -925,6 +931,7 @@
     "lib/ufs" : [
       "lib/crc",
       "lib/intmap",
+      "new/alloc",
       "new/collections",
       "new/fmt"
     ],
@@ -941,11 +948,17 @@
       "new/collections",
       "new/fmt"
     ],
+    "new/alloc" : [
+
+    ],
     "new/collections" : [
 
     ],
     "new/fmt" : [
 
+    ],
+    "new/shared" : [
+      "new/alloc"
     ],
     "platform/apple-mac" : [
       "lib/acpi-corpus",
@@ -1040,6 +1053,7 @@
       "lib/addr",
       "lib/drm-fourcc",
       "lib/kms-check",
+      "new/alloc",
       "new/collections",
       "new/fmt",
       "sys/sched",
@@ -1065,6 +1079,7 @@
     ],
     "sys/event" : [
       "lib/abi",
+      "new/alloc",
       "new/collections",
       "new/fmt",
       "sys/sched",
@@ -1103,6 +1118,7 @@
       "lib/acpi-corpus",
       "lib/aml",
       "lib/devtree",
+      "new/alloc",
       "new/fmt",
       "sys/acpi",
       "sys/bus",
@@ -1166,6 +1182,7 @@
       "lib/crypto",
       "new/collections",
       "new/fmt",
+      "new/shared",
       "sys/epoch",
       "sys/mbuf",
       "sys/sync"
@@ -1195,7 +1212,8 @@
     ],
     "sys/security" : [
       "lib/abi",
-      "new/fmt"
+      "new/fmt",
+      "new/shared"
     ],
     "sys/socket" : [
       "lib/abi",
@@ -1246,6 +1264,7 @@
       "lib/abi",
       "lib/devtree",
       "lib/usb",
+      "new/alloc",
       "new/collections",
       "new/fmt",
       "sys/bus",
@@ -1259,8 +1278,10 @@
       "lib/abi",
       "lib/intmap",
       "lib/ustar",
+      "new/alloc",
       "new/collections",
       "new/fmt",
+      "new/shared",
       "sys/event",
       "sys/sched",
       "sys/security",
@@ -1424,8 +1445,10 @@
     "lib/ustar" : 4,
     "lib/vtterm" : 22,
     "lib/xhci" : 19,
+    "new/alloc" : 0,
     "new/collections" : 0,
     "new/fmt" : 0,
+    "new/shared" : 0,
     "platform/apple-mac" : 7,
     "platform/cix-sky1" : 7,
     "sys/acpi" : 37,
@@ -2146,6 +2169,12 @@
       "package" : "abyss-formats",
       "tier" : "lib"
     },
+    "new/alloc" : {
+      "layer" : 0,
+      "module" : "Alloc",
+      "package" : "abyss-support",
+      "tier" : "lib"
+    },
     "new/collections" : {
       "layer" : 0,
       "module" : "Collections",
@@ -2155,6 +2184,12 @@
     "new/fmt" : {
       "layer" : 0,
       "module" : "Fmt",
+      "package" : "abyss-support",
+      "tier" : "lib"
+    },
+    "new/shared" : {
+      "layer" : 0,
+      "module" : "Shared",
       "package" : "abyss-support",
       "tier" : "lib"
     },
@@ -2614,6 +2649,60 @@
       "target" : {
         "layer" : 0,
         "module" : "Collections",
+        "package" : "abyss-support",
+        "tier" : "lib"
+      },
+      "tests" : 0,
+      "unsafeSites" : 0
+    },
+    {
+      "crate" : "new/shared",
+      "crates" : [
+        "new/alloc"
+      ],
+      "deps" : [
+
+      ],
+      "files" : [
+
+      ],
+      "id" : "new/shared#1",
+      "kind" : "new",
+      "lines" : 0,
+      "notes" : [
+        "new: Rust's Arc<[T]> for immutable plain data (ADR-0009, docs/design/SHARED.md): SharedArray<Element: BitwiseCopyable> and SharedBytes, one allocation with an atomic intrusive count, a ~Copyable handle with clone(), deinit as Arc::drop. Unsafe budget 20; clients write none.",
+        "General Arc<T> (Weak, dyn, interior mutability) stays with the kernel split (PORTING_SPEC §6)."
+      ],
+      "target" : {
+        "layer" : 0,
+        "module" : "Shared",
+        "package" : "abyss-support",
+        "tier" : "lib"
+      },
+      "tests" : 0,
+      "unsafeSites" : 0
+    },
+    {
+      "crate" : "new/alloc",
+      "crates" : [
+
+      ],
+      "deps" : [
+
+      ],
+      "files" : [
+
+      ],
+      "id" : "new/alloc#1",
+      "kind" : "new",
+      "lines" : 0,
+      "notes" : [
+        "new: fallible allocation (ADR-0009, docs/design/ALLOC.md): AllocError, Heap.allocate (posix_memalign or nil; host-only failure injection), TryArray<Element: ~Copyable> with reserve/reserveExact throws(AllocError); re-base Collections' Deque on it and add Deque.reserve. Unsafe budget 30; Collections stays at zero.",
+        "6.4.0's UniqueArray cannot fail, and Embedded's weak swift_slowAlloc dereferences null when posix_memalign fails (tools/probes/alloc-failure/). 44 try_reserve sites in the baseline."
+      ],
+      "target" : {
+        "layer" : 0,
+        "module" : "Alloc",
         "package" : "abyss-support",
         "tier" : "lib"
       },
@@ -5520,6 +5609,7 @@
         "lib/devtree",
         "lib/panthor",
         "lib/regs",
+        "new/alloc",
         "new/fmt",
         "sys/bus",
         "sys/drm",
@@ -6584,6 +6674,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -6711,6 +6802,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -7087,6 +7179,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/fmt",
         "sys/acpi",
         "sys/aio",
@@ -7222,6 +7315,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/fmt",
         "sys/acpi",
         "sys/aio",
@@ -7608,6 +7702,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -8005,6 +8100,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -8539,6 +8635,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -9925,6 +10022,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/acpi",
@@ -10180,6 +10278,7 @@
         "lib/ustar",
         "new/collections",
         "new/fmt",
+        "new/shared",
         "sys/acpi",
         "sys/aio",
         "sys/bufcache",
@@ -10311,6 +10410,7 @@
         "lib/ustar",
         "new/collections",
         "new/fmt",
+        "new/shared",
         "sys/acpi",
         "sys/aio",
         "sys/bufcache",
@@ -10443,6 +10543,7 @@
         "lib/ustar",
         "new/collections",
         "new/fmt",
+        "new/shared",
         "sys/acpi",
         "sys/aio",
         "sys/bufcache",
@@ -11468,6 +11569,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/fmt",
         "sys/acpi",
         "sys/aio",
@@ -11736,6 +11838,7 @@
         "lib/smbios",
         "lib/ufs",
         "lib/ustar",
+        "new/alloc",
         "new/fmt",
         "sys/acpi",
         "sys/aio",
@@ -15636,7 +15739,9 @@
     {
       "crate" : "lib/aml",
       "crates" : [
-        "new/fmt"
+        "new/alloc",
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
 
@@ -15667,7 +15772,9 @@
     {
       "crate" : "lib/aml",
       "crates" : [
-        "new/fmt"
+        "new/alloc",
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
         "lib/aml#1"
@@ -15695,7 +15802,9 @@
       "chain" : "lib/aml#3",
       "crate" : "lib/aml",
       "crates" : [
-        "new/fmt"
+        "new/alloc",
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
         "lib/aml#1",
@@ -15724,7 +15833,8 @@
       "chain" : "lib/aml#3",
       "crate" : "lib/aml",
       "crates" : [
-        "new/fmt"
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
         "lib/aml#1",
@@ -15818,7 +15928,8 @@
       "chain" : "lib/aml#3",
       "crate" : "lib/aml",
       "crates" : [
-        "new/fmt"
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
         "lib/aml#1",
@@ -17226,6 +17337,7 @@
       "crates" : [
         "lib/addr",
         "lib/pt",
+        "new/alloc",
         "new/fmt"
       ],
       "deps" : [
@@ -17694,6 +17806,7 @@
       "crates" : [
         "lib/crc",
         "lib/intmap",
+        "new/alloc",
         "new/collections",
         "new/fmt"
       ],
@@ -18908,6 +19021,7 @@
         "lib/addr",
         "lib/drm-fourcc",
         "lib/kms-check",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/sched",
@@ -18949,6 +19063,7 @@
         "lib/addr",
         "lib/drm-fourcc",
         "lib/kms-check",
+        "new/alloc",
         "new/fmt",
         "sys/sched",
         "sys/sync",
@@ -18991,6 +19106,7 @@
         "lib/addr",
         "lib/drm-fourcc",
         "lib/kms-check",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/sched",
@@ -19259,6 +19375,7 @@
       "crate" : "sys/event",
       "crates" : [
         "lib/abi",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/sched",
@@ -19379,6 +19496,7 @@
         "lib/acpi-corpus",
         "lib/aml",
         "lib/devtree",
+        "new/alloc",
         "new/fmt",
         "sys/acpi",
         "sys/bus",
@@ -20367,6 +20485,7 @@
         "lib/abi",
         "lib/crypto",
         "new/fmt",
+        "new/shared",
         "sys/epoch",
         "sys/mbuf",
         "sys/sync"
@@ -21003,7 +21122,8 @@
       "crate" : "sys/security",
       "crates" : [
         "lib/abi",
-        "new/fmt"
+        "new/fmt",
+        "new/shared"
       ],
       "deps" : [
 
@@ -21643,6 +21763,7 @@
         "lib/abi",
         "lib/devtree",
         "lib/usb",
+        "new/alloc",
         "new/collections",
         "new/fmt",
         "sys/bus",
@@ -22167,6 +22288,7 @@
         "lib/abi",
         "lib/intmap",
         "lib/ustar",
+        "new/alloc",
         "new/fmt",
         "sys/event",
         "sys/sched",
@@ -22248,6 +22370,7 @@
         "lib/ustar",
         "new/collections",
         "new/fmt",
+        "new/shared",
         "sys/event",
         "sys/sched",
         "sys/security",
