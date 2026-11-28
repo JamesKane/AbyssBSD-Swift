@@ -229,7 +229,8 @@ func sliceCheck(root: URL, id: String, base: String, integration: Bool) throws {
     if !(try git(root, ["status", "--porcelain"])).isEmpty { failures.append("uncommitted changes: commit the slice's work") }
     let changed = try git(root, ["diff", "--name-only", "\(base)...HEAD"]).split(separator: "\n").map(String.init)
     let src = "Packages/\(t.package)/Sources/\(t.module)/", tests = "Packages/\(t.package)/Tests/\(t.module)Tests/"
-    var allowed = [src, tests, "Packages/\(t.package)/Package.swift"] + ids.map { "docs/port/status/" + statusFileName($0) }
+    var allowed = [src, tests, "Packages/\(t.package)/Package.swift", "Packages/\(t.package)/EmbeddedClients/\(t.module)/"]
+        + ids.map { "docs/port/status/" + statusFileName($0) }
     if integration { allowed.append("docs/PORTING.md") }
     let flagged = ["Packages/abyss-devtools/Sources/TableGen/", "Packages/abyss-devtools/Tests/TableGenTests/"]
     for s in unit where s.kind == "generated" {
@@ -345,3 +346,67 @@ func sliceCheck(root: URL, id: String, base: String, integration: Bool) throws {
 /// Progress for people goes to stderr; stdout carries only what a command is asked for
 /// (JSON from `ready` and `slice-check`, the order from `order`).
 func note(_ s: String) { FileHandle.standardError.write(Data((s + "\n").utf8)) }
+
+// MARK: - Embedded clients
+
+/// Every module `m` imports, directly or not.
+func allDeps(_ m: PresentModule, _ modules: [PresentModule]) -> [String] {
+    var seen: [String] = []
+    func walk(_ name: String) {
+        guard let d = modules.first(where: { $0.name == name }) else { return }
+        for x in d.deps where !seen.contains(x) { seen.append(x); walk(x) }
+    }
+    walk(m.name)
+    return seen
+}
+
+/// A module whose code is mostly `@inlinable` is compiled in its clients, not in its own
+/// object, so the module-level checks see little of it. An Embedded client
+/// (`Packages/<pkg>/EmbeddedClients/<Module>/*.swift`, outside SwiftPM's sources) uses the
+/// module the way kernel code will. Its `@c` functions are the roots: linked with the module
+/// and `--gc-sections`, nothing they reach may use ARC, and a client whose first lines say
+/// `// expect: no-alloc` may not reach the allocator either.
+func checkClients(of m: PresentModule, arch: Arch, out: URL, bin: URL, root: URL, provided: Set<String>,
+                  objects: [String]) throws {
+    let dir = root.appendingPathComponent("Packages/\(m.package)/EmbeddedClients/\(m.name)")
+    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasSuffix(".swift") }.sorted()
+    guard !files.isEmpty else { return }
+    let nm = bin.appendingPathComponent("llvm-nm").path
+    for f in files {
+        let src = dir.appendingPathComponent(f)
+        let name = m.name + "Client" + String(f.dropLast(6).filter { $0.isLetter || $0.isNumber })
+        let obj = out.appendingPathComponent("\(name).o").path
+        guard try run(bin.appendingPathComponent("swiftc").path,
+                      embeddedFlags(arch) + ["-module-name", name, "-I", out.path, "-c", "-o", obj, src.path]).status == 0 else {
+            throw Failure(description: "\(m.name): Embedded client \(f) failed to build for \(arch.name)")
+        }
+        let undefined = try run(nm, ["--undefined-only", "--format=just-symbols", obj], quiet: true)
+            .output.split(separator: "\n").map(String.init).filter { !provided.contains($0) }
+        guard undefined.isEmpty else {
+            throw Failure(description: "\(m.name) client \(f) (\(arch.name)) needs symbols no image supplies: "
+                + undefined.joined(separator: " "))
+        }
+        let roots = try run(nm, ["--defined-only", "--extern-only", "--format=just-symbols", obj], quiet: true)
+            .output.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("$e") && !$0.hasPrefix("swift_") && !$0.hasPrefix("_swift") }
+        guard !roots.isEmpty else { throw Failure(description: "\(m.name) client \(f) exports no @c function to root the check") }
+        let elf = obj + ".elf"
+        guard try run(bin.appendingPathComponent("ld.lld").path,
+                      ["--gc-sections", "--unresolved-symbols=ignore-all", "-static", "-e", "0", "-o", elf, obj] + objects
+                        + roots.flatMap { ["-u", $0] }).status == 0 else {
+            throw Failure(description: "\(m.name) client \(f): link failed for \(arch.name)")
+        }
+        let arc = try arcUses(image: elf, bin: bin)
+        guard arc.isEmpty else {
+            throw Failure(description: "\(m.name) client \(f) (\(arch.name)) reaches the refcounting runtime: " + arc.joined(separator: " "))
+        }
+        let text = (try? String(contentsOf: src, encoding: .utf8)) ?? ""
+        if text.prefix(400).contains("// expect: no-alloc") {
+            let live = Set(try run(nm, ["--format=just-symbols", elf], quiet: true).output.split(separator: "\n").map(String.init))
+            let alloc = ["swift_slowAlloc", "posix_memalign", "malloc"].filter(live.contains)
+            guard alloc.isEmpty else {
+                throw Failure(description: "\(m.name) client \(f) (\(arch.name)) allocates (\(alloc.joined(separator: " "))) but says no-alloc")
+            }
+        }
+        note("embedded \(arch.name) \(m.name) client \(f): ok (\(roots.count) roots, no ARC\(text.contains("// expect: no-alloc") ? ", no allocation" : ""))")
+    }
+}

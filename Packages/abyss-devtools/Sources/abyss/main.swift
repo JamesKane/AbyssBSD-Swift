@@ -190,6 +190,8 @@ func embedded(root: URL, names: [String]) throws {
                 .output.split(separator: "\n").map(String.init))
             for d in m.deps { mine.formUnion(defines[d] ?? []) }
             defines[m.name] = mine
+            try checkClients(of: m, arch: arch, out: out, bin: bin, root: root, provided: provided.union(mine),
+                             objects: [obj] + allDeps(m, modules).map { out.appendingPathComponent("\($0).o").path })
             built.insert(m.name)
             note("embedded \(arch.name) \(m.name): ok (\(roots) roots, no ARC)")
         }

@@ -109,7 +109,8 @@ the docs, except its own status file.
 | flag constants | `static let` on a `struct` with `rawValue` and `|`/`&` operators. **Never `OptionSet`** in Embedded tiers |
 | `trait` | `protocol`. Generic use (`some P`, `<T: P>`) in Embedded tiers; `any P` only in host and user code |
 | `&dyn Trait`, `Box<dyn Trait>` | a generic parameter, or a closed `enum` when the set of conformers is fixed; host code may use `any P` |
-| `impl Display` / `Debug` | `report(_:to: some TextOutput)` (Fmt, §6); plus `description` under `#if !hasFeature(Embedded)` for host tests |
+| `impl Display` / `Debug` (hand-written or derived) | conform to `Reportable` and write `report(to:)` by hand (an enum: a `switch` over its case names; docs/design/FMT.md). Host tests compare `reportedText` |
+| `format!`, `write!(f, …)`, `kprintln!(…)` | interpolation into a `Message` with typed formats: `kprintln("x \(a) at \(b, .prefixedHex(pad: 18))")`, or `out.write(…)` on a `TextOutput`. Specifiers map one to one (docs/design/FMT.md §2.2). ABI-visible text (sysctl strings, names, lines tools parse) writes straight to its destination, never through a truncating `Message`, and must match Rust byte for byte |
 | `macro_rules!` | protocol extensions, generic helpers, or generated code; never copy-pasted expansions without saying so |
 | `#[repr(C)]` shared with asm, firmware or FreeBSD | a C header with `static_assert`s (ADR-0003). Blocked until the exemplar |
 | `const fn` tables | generated literals (`abyss tablegen`), flat, never nested `InlineArray` |
@@ -124,7 +125,7 @@ the docs, except its own status file.
 | `[T; N]` | `InlineArray<N, T>`, **never iterated with `for … in`** (it copies) | same |
 | `&[T]` / `&mut [T]` | `Span<T>` / `MutableSpan<T>`, `inout` | same |
 | `String` / `&str` | `StaticString`, or `UniqueArray<UInt8>`/`Span<UInt8>` of UTF-8. Text is bytes | `String` |
-| `BTreeMap`, `BTreeSet`, `VecDeque` | `Collections` (`OrderedMap`, `OrderedSet`, `Deque`, §6) | the same, for parity |
+| `BTreeMap`, `BTreeSet`, `VecDeque` | `Collections`: `OrderedMap`, `OrderedSet`, `Deque` (docs/design/COLLECTIONS.md). A tuple key becomes a small named `@frozen struct` with a lexicographic `<` | the same, for parity |
 | `HashMap` (17 uses, all outside lib) | decided with the kernel split | `Dictionary` |
 | `Arc<T>` | an intrusive atomic count in the record, decided with the kernel split ADR | a class |
 | `impl Drop` | `deinit` on a `~Copyable` struct; `consuming` plus `discard self` to opt out | same |
@@ -134,6 +135,12 @@ the docs, except its own status file.
 **Buffer reuse.** Where the Rust code writes into a caller's buffer, keep it that way: take
 `inout`/`MutableSpan` and return a count. Don't return a fresh collection (it allocates, and
 `PerformanceHints` warns). Don't copy a large value out of a global: reach through it.
+
+**Moving `~Copyable` values (6.4 bug).** In generic code, never swap a `UniqueArray` element
+with a local (`var e: E? = nil; swap(&array[i], &e)`). 6.4.0 double-drops or leaks it, and
+crashes at `-O` (reproducer: `tools/probes/swap-uniquearray-local.swift`). Use
+`array[i].take()` and assignment (`array[i] = consume e`). `swapAt` between two slots is fine.
+Test every owner type with a drop counter, as Collections' tests do.
 
 **Keep-alive.** After any wait, DMA or thread hand-off that an owner must outlive, add
 `_ = consume owner` or `withExtendedLifetime` (guide §4.2).

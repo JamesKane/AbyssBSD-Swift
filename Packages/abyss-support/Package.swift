@@ -16,12 +16,18 @@ let package = Package(
     name: "abyss-support",
     products: [
         .library(name: "Addr", targets: ["Addr"]),
+        .library(name: "Collections", targets: ["Collections"]),
         .library(name: "Crc", targets: ["Crc"]),
+        .library(name: "Fmt", targets: ["Fmt"]),
     ],
     targets: [
         .target(name: "Addr", swiftSettings: lib),
         .testTarget(name: "AddrTests", dependencies: ["Addr"]),
+        .target(name: "Collections", swiftSettings: lib),
+        .testTarget(name: "CollectionsTests", dependencies: ["Collections"]),
         .target(name: "Crc", swiftSettings: lib),
         .testTarget(name: "CrcTests", dependencies: ["Crc"]),
+        .target(name: "Fmt", swiftSettings: lib),
+        .testTarget(name: "FmtTests", dependencies: ["Fmt"], resources: [.copy("Fixtures")]),
     ]
 )
