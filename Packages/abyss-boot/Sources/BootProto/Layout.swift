@@ -46,6 +46,7 @@ public let kaslrSlots: UInt64 = 256
 public let kernelMaxSize: UInt64 = 1 << 30
 
 /// The DMAP address of `p`, or `nil` if `p` is beyond the DMAP.
+@inlinable
 public func dmap(_ p: PhysAddr) -> VirtAddr? {
     if p.value < dmapSize {
         // Cannot overflow: p < 2^46 and dmapBase + 2^46 <= kvaBase.
@@ -56,6 +57,7 @@ public func dmap(_ p: PhysAddr) -> VirtAddr? {
 
 /// The physical address behind DMAP address `v`, or `nil` if `v` is not in
 /// the DMAP.
+@inlinable
 public func dmapToPhys(_ v: VirtAddr) -> PhysAddr? {
     guard v.value >= dmapBase else { return nil }
     let off = v.value - dmapBase

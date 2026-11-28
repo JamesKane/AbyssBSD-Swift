@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Ported from AbyssBSD-Rust boot/bootproto (9a63d8e).
 import BootProto
-import Fmt
 import Testing
 
 private func validation(_ h: Header) -> HandoffError? {
@@ -39,10 +38,9 @@ private func validation(_ h: Header) -> HandoffError? {
     #expect(!MemoryKind.mmio.isRam)
 }
 
-// Not in the Rust tests: the assertion of its `const _` block, the magic's bytes, and the
-// debug reports.
+// Not in the Rust tests: the assertion of its `const _` block, the magic's bytes.
 @Test func constantsAndInvariants() {
-    #expect(MemoryLayout<BootInfo>.size < 1 << 16)
+    #expect(MemoryLayout<BootInfo>.stride < 1 << 16)
     var le: UInt64 = 0
     for (i, b) in "ABYSSBI".utf8.enumerated() { le |= UInt64(b) << UInt64(8 * i) }
     #expect(handoffMagic == le)
@@ -52,9 +50,3 @@ private func validation(_ h: Header) -> HandoffError? {
     #expect(EntropySource.timer.rawValue == 3)
 }
 
-@Test func debugReports() {
-    #expect(HandoffError.badMagic(0).debugReportedText == "BadMagic(0)")
-    #expect(
-        HandoffError.sizeMismatch(expected: 1, found: 2).debugReportedText
-            == "SizeMismatch { expected: 1, found: 2 }")
-}

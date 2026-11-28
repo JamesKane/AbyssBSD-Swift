@@ -24,8 +24,8 @@
 // Differences from Rust:
 // - Rust's `#[repr(C)]` / `#[repr(u32)]` / `#[repr(C, u32)]` layouts have no Swift form: these
 //   are ordinary Swift structs and enums, so their layout is Swift's. Loader and kernel are both
-//   Swift, so they agree. `Header.current.size` is `MemoryLayout<BootInfo>.size`, not Rust's
-//   `size_of::<BootInfo>()`. The C-header exemplar (ADR-0003) is where a C-visible layout would
+//   Swift, so they agree. `Header.current.size` is `MemoryLayout<BootInfo>.stride`, the Swift
+//   counterpart of Rust's `size_of::<BootInfo>()` (tail padding included). The C-header exemplar (ADR-0003) is where a C-visible layout would
 //   be fixed later.
 // - `const _: () = assert!(size_of::<BootInfo>() < 1 << 16)` is a test.
 // - `MAGIC` and `VERSION` are `handoffMagic` and `handoffVersion`, so they do not collide with
@@ -38,21 +38,25 @@
 // - `[u8; N]` is `InlineArray<N, UInt8>`; `Entropy`'s derived `PartialEq` is written by hand.
 // - `MemoryRegion.range` computes `start + pages * PAGE_SIZE` with wrapping arithmetic, as
 //   Rust's release build does (Rust's debug build panics): `pages` comes from the loader.
-// - `Debug` derives are not carried over except `HandoffError`'s, which is a `DebugReportable`
-//   because the kernel reports a rejected handoff. Nothing else in the crate is formatted.
+// - Derived `Debug` is not carried over: nothing formats these types (the kernel halts on a
+//   failed `boot::take`). `HandoffError` is a plain `Error`.
+// - `pub use addr::{PhysAddr, PhysRange, VirtAddr}` is `@_exported import Addr`, which re-exports
+//   the whole Addr module, not just those three names.
+// - The handoff types are `@frozen` and `BitwiseCopyable` so loader and kernel can copy them
+//   as plain bytes.
 
 @_exported import Addr
-import Fmt
 
 /// `"ABYSSBI\0"`, little-endian.
 public let handoffMagic: UInt64 = 0x0049_4253_5359_4241
 /// The handoff version this crate describes.
 public let handoffVersion: UInt32 = 4
 
-/// A C-layout optional value.
+/// An optional value for the handoff, which converts to and from `T?` at the edges.
 ///
-/// `Option<T>` has no defined layout for most `T`, so the handoff uses this
-/// instead and converts at the edges.
+/// Rust uses a `#[repr(C)]` enum here because `Option<T>` has no defined layout; in Swift this
+/// is an ordinary frozen enum.
+@frozen
 public enum Opt<T> {
     /// No value.
     case none
@@ -80,9 +84,11 @@ public enum Opt<T> {
 
 extension Opt: Equatable where T: Equatable {}
 extension Opt: Sendable where T: Sendable {}
+extension Opt: BitwiseCopyable where T: BitwiseCopyable {}
 
 /// A physically contiguous array of `T` in boot data.
-public struct Table<T>: Sendable {
+@frozen
+public struct Table<T>: Sendable, BitwiseCopyable {
     /// Physical address of the first element.
     public var base: PhysAddr
     /// Number of elements.
@@ -101,12 +107,13 @@ public struct Table<T>: Sendable {
 }
 
 /// Identifies a handoff structure. Always first.
-public struct Header: Sendable, Equatable {
+@frozen
+public struct Header: Sendable, Equatable, BitwiseCopyable {
     /// `handoffMagic`.
     public var magic: UInt64
     /// `handoffVersion`.
     public var version: UInt32
-    /// `MemoryLayout<BootInfo>.size` as built by the loader.
+    /// `MemoryLayout<BootInfo>.stride` as built by the loader.
     public var size: UInt32
 
     @inlinable
@@ -121,7 +128,7 @@ public struct Header: Sendable, Equatable {
         // The size is checked to fit 16 bits by the `constantsAndInvariants` test.
         Header(
             magic: handoffMagic, version: handoffVersion,
-            size: UInt32(truncatingIfNeeded: MemoryLayout<BootInfo>.size))
+            size: UInt32(truncatingIfNeeded: MemoryLayout<BootInfo>.stride))
     }
 
     /// Checks that a handoff with this header can be read as `BootInfo`.
@@ -150,29 +157,9 @@ public enum HandoffError: Error, Sendable, Equatable {
     case sizeMismatch(expected: UInt32, found: UInt32)
 }
 
-extension HandoffError: DebugReportable {
-    public func debugReport(to out: inout some TextOutput & ~Copyable) {
-        switch self {
-        case .badMagic(let m):
-            out.write("BadMagic(")
-            out.write(m, .decimal)
-            out.write(")")
-        case .unsupportedVersion(let v):
-            out.write("UnsupportedVersion(")
-            out.write(v, .decimal)
-            out.write(")")
-        case .sizeMismatch(let expected, let found):
-            out.write("SizeMismatch { expected: ")
-            out.write(expected, .decimal)
-            out.write(", found: ")
-            out.write(found, .decimal)
-            out.write(" }")
-        }
-    }
-}
-
 /// Everything the loader hands the kernel.
-public struct BootInfo: Sendable {
+@frozen
+public struct BootInfo: Sendable, BitwiseCopyable {
     /// Must be `Header.current`.
     public var header: Header
     /// Where the kernel image was placed.
@@ -232,7 +219,8 @@ public struct BootInfo: Sendable {
 
 /// The persistent log ring (format: `lib/logring`), in memory of kind
 /// `MemoryKind.logRing`.
-public struct LogRing: Sendable, Equatable {
+@frozen
+public struct LogRing: Sendable, Equatable, BitwiseCopyable {
     /// Where it is.
     public var region: PhysRange
     /// Bytes of the previous boot's log the loader saved to the ESP
@@ -250,7 +238,8 @@ public struct LogRing: Sendable, Equatable {
 }
 
 /// Placement of the kernel image.
-public struct KernelImage: Sendable, Equatable {
+@frozen
+public struct KernelImage: Sendable, Equatable, BitwiseCopyable {
     /// Physical address of the first byte of the image (2 MiB aligned).
     public var phys: PhysAddr
     /// Virtual address the first byte is mapped at: the link address plus
@@ -271,7 +260,8 @@ public struct KernelImage: Sendable, Equatable {
 }
 
 /// One physical memory map entry. Lengths are in base pages.
-public struct MemoryRegion: Sendable, Equatable {
+@frozen
+public struct MemoryRegion: Sendable, Equatable, BitwiseCopyable {
     /// First byte.
     public var start: PhysAddr
     /// Length in `pageSize` pages.
@@ -303,7 +293,8 @@ public struct MemoryRegion: Sendable, Equatable {
 }
 
 /// What a memory region holds.
-public enum MemoryKind: UInt32, Sendable, Equatable {
+@frozen
+public enum MemoryKind: UInt32, Sendable, Equatable, BitwiseCopyable {
     /// Usable RAM, including everything firmware boot services used.
     case free = 1
     /// The kernel image.
@@ -346,7 +337,8 @@ public enum MemoryKind: UInt32, Sendable, Equatable {
 /// The early serial console. The loader leaves the UART configured as
 /// firmware set it up (baud rate, framing); the kernel only reads and writes
 /// data.
-public enum Serial: Sendable, Equatable {
+@frozen
+public enum Serial: Sendable, Equatable, BitwiseCopyable {
     /// A 16550-compatible UART in x86 I/O port space, at base I/O port `port`.
     case ns16550Port(port: UInt16)
     /// A 16550-compatible UART in MMIO space.
@@ -356,7 +348,8 @@ public enum Serial: Sendable, Equatable {
 }
 
 /// A device register block the loader mapped into the device window.
-public struct Mmio: Sendable, Equatable {
+@frozen
+public struct Mmio: Sendable, Equatable, BitwiseCopyable {
     /// Physical base.
     public var phys: PhysAddr
     /// Where the loader mapped it (Device memory, non-executable).
@@ -381,7 +374,8 @@ public struct Mmio: Sendable, Equatable {
 }
 
 /// A linear framebuffer, mapped write-combining in the device window.
-public struct Framebuffer: Sendable, Equatable {
+@frozen
+public struct Framebuffer: Sendable, Equatable, BitwiseCopyable {
     /// Physical base.
     public var phys: PhysAddr
     /// Where the loader mapped it.
@@ -413,7 +407,8 @@ public struct Framebuffer: Sendable, Equatable {
 }
 
 /// Layout of a 32-bit framebuffer pixel.
-public enum PixelFormat: Sendable, Equatable {
+@frozen
+public enum PixelFormat: Sendable, Equatable, BitwiseCopyable {
     /// Byte 0 red, 1 green, 2 blue, 3 reserved.
     case rgbx
     /// Byte 0 blue, 1 green, 2 red, 3 reserved.
@@ -423,7 +418,8 @@ public enum PixelFormat: Sendable, Equatable {
 }
 
 /// Firmware tables and services, all physical addresses.
-public struct Firmware: Sendable, Equatable {
+@frozen
+public struct Firmware: Sendable, Equatable, BitwiseCopyable {
     /// ACPI 2.0+ RSDP.
     public var rsdp: Opt<PhysAddr>
     /// SMBIOS 3.0 entry point.
@@ -453,7 +449,8 @@ public struct Firmware: Sendable, Equatable {
 }
 
 /// Where the kernel's ELF symbols are.
-public struct Symbols: Sendable, Equatable {
+@frozen
+public struct Symbols: Sendable, Equatable, BitwiseCopyable {
     /// `.symtab` contents (an array of `Elf64_Sym`).
     public var symtab: PhysRange
     /// `.strtab` contents.
@@ -467,7 +464,8 @@ public struct Symbols: Sendable, Equatable {
 }
 
 /// Seed material for the kernel's RNG.
-public struct Entropy: Sendable {
+@frozen
+public struct Entropy: Sendable, BitwiseCopyable {
     /// Random bytes.
     public var bytes: InlineArray<32, UInt8>
     /// Where they came from.
@@ -494,7 +492,8 @@ extension Entropy: Equatable {
 }
 
 /// Where `Entropy` came from.
-public enum EntropySource: UInt32, Sendable, Equatable {
+@frozen
+public enum EntropySource: UInt32, Sendable, Equatable, BitwiseCopyable {
     /// No source; the bytes are zero.
     case none = 0
     /// `EFI_RNG_PROTOCOL`.
