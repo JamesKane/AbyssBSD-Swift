@@ -15,7 +15,12 @@
 // Differences from Rust:
 // - `Value`, `Location` and `Reference` own `UniqueArray`s and `Boxed` cells (a one-element `TryArray`: see `Boxed`), so they are
 //   `~Copyable` (PORTING_SPEC §4.3-4.4). Rust's `.clone()` is `clone()` (deep, infallible: an
-//   allocation failure traps, as in Aml.swift). Rust's derived `PartialEq` is `Equatable`
+//   allocation failure traps, as in Aml.swift; the `Buffer` and `Package` clones copy into
+//   `TryArray`s and trap on a failed reserve, as Rust's `Vec::clone` aborts).
+// - `Value.buffer` is a `TryArray<UInt8>` and `Value.package` a `TryArray<Value>`: Rust's
+//   interp/exec.rs (lib/aml#3) `try_reserve`s both, so by ADR-0009 they are `TryArray`s from this
+//   declaring slice. `toBuffer` returns a `TryArray<UInt8>` for the same reason (its result becomes
+//   a `Value.buffer`); its own allocation traps on failure, as Rust's infallible `Vec` push does. Rust's derived `PartialEq` is `Equatable`
 //   on borrowed values (SE-0499). `Value`'s `Default` is `Value.uninitialized`.
 // - `String` is `UniqueArray<UInt8>` of UTF-8 (AML strings are ASCII: `stringFromBytes` maps
 //   anything else to `?`). `as_str` is `stringBytes` (a `Span<UInt8>`), `as_buffer` is
@@ -202,9 +207,9 @@ public enum Value: ~Copyable {
     /// An ASCII string, as UTF-8 bytes.
     case string(UniqueArray<UInt8>)
     /// A byte buffer.
-    case buffer(UniqueArray<UInt8>)
+    case buffer(TryArray<UInt8>)
     /// A package of values.
-    case package(UniqueArray<Value>)
+    case package(TryArray<Value>)
     /// A reference to a location.
     case reference(Reference)
     /// A name inside a package, resolved when it is used: the scope the
@@ -217,18 +222,39 @@ public enum Value: ~Copyable {
         case .uninitialized: return .uninitialized
         case .integer(let v): return .integer(v)
         case .string(let s): return .string(s.clone())
-        case .buffer(let b): return .buffer(b.clone())
+        case .buffer(let b): return .buffer(TryArray<UInt8>.copyingOrTrapping(b.span))
         case .package(let p):
-            var out = UniqueArray<Value>(capacity: p.count)
+            var out = TryArray<Value>()
+            do { try out.reserveExact(p.count) } catch { fatalError("Value.clone: out of memory") }
             var i = 0
             while i < p.count {
-                out.append(p[i].clone())
+                out.append(p.span[i].clone())
                 i += 1
             }
             return .package(out)
         case .reference(let r): return .reference(r.clone())
         case .name(let n, let s): return .name(n, s.clone())
         }
+    }
+}
+
+/// `Vec<Value>`'s `==` (`TryArray`'s is for `Copyable` elements only).
+private func packagesEqual(_ a: Span<Value>, _ b: Span<Value>) -> Bool {
+    if a.count != b.count { return false }
+    var i = 0
+    while i < a.count {
+        if a[i] != b[i] { return false }
+        i += 1
+    }
+    return true
+}
+
+extension TryArray where Element == UInt8 {
+    /// A copy of `s` (`to_vec()`): Rust's `Vec` allocation aborts, so a failed reserve traps.
+    static func copyingOrTrapping(_ s: Span<UInt8>) -> TryArray<UInt8> {
+        var out = TryArray<UInt8>()
+        do { try out.append(copying: s) } catch { fatalError("Vec<u8>: out of memory") }
+        return out
     }
 }
 
@@ -257,7 +283,7 @@ extension Value: Equatable {
             }
         case .package(let x):
             switch b {
-            case .package(let y): return x == y
+            case .package(let y): return packagesEqual(x.span, y.span)
             default: return false
             }
         case .reference(let x):
@@ -390,10 +416,11 @@ extension Value {
     ///
     /// - Throws: `AmlError.typeMismatch` for packages, references, and uninitialized
     ///   values.
-    public func toBuffer(_ w: IntWidth) throws(AmlError) -> UniqueArray<UInt8> {
+    public func toBuffer(_ w: IntWidth) throws(AmlError) -> TryArray<UInt8> {
         switch self {
         case .integer(let v):
-            var out = UniqueArray<UInt8>(capacity: w.bytes)
+            var out = TryArray<UInt8>()
+            do { try out.reserveExact(w.bytes) } catch { fatalError("toBuffer: out of memory") }
             var i = 0
             while i < w.bytes {
                 out.append(UInt8(truncatingIfNeeded: v >> UInt64(8 * i)))
@@ -401,10 +428,12 @@ extension Value {
             }
             return out
         case .string(let s):
-            var out = s.clone()
+            var out = TryArray<UInt8>()
+            do { try out.reserve(s.count + 1) } catch { fatalError("toBuffer: out of memory") }
+            do { try out.append(copying: s.span) } catch { fatalError("toBuffer: out of memory") }
             out.append(0)
             return out
-        case .buffer(let b): return b.clone()
+        case .buffer(let b): return TryArray<UInt8>.copyingOrTrapping(b.span)
         default: throw .typeMismatch
         }
     }

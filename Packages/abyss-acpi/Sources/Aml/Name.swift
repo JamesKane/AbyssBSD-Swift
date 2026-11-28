@@ -19,13 +19,17 @@
 // - `Debug` equals `Display` for `NameSeg`, `NameString` and `AmlPath` (hand-written in Rust), so
 //   one `Reportable` conformance serves both. `Anchor`'s derived `Debug` is dropped (nothing
 //   formats it).
-// - `NameString` and `AmlPath` own a `UniqueArray`, so they are `~Copyable`: Rust's `.clone()`
+// - `NameString.segs` is a `TryArray<NameSeg>` (Rust's stream.rs, lib/aml#2, `try_reserve_exact`s
+//   it: ADR-0009); `parse` keeps Rust's infallible `push` by trapping on a failed reserve, and
+//   `clone()` traps likewise. `AmlPath.segments` is a `UniqueArray` (never fallibly grown in Rust).
+// - `NameString` and `AmlPath` own arrays, so they are `~Copyable`: Rust's `.clone()`
 //   is `clone()`, and `==` and `<` work on borrowed values (SE-0499). `Hash` is not provided
 //   (no consumer: the baseline hashes `NameSeg` and `NodeId`, never the paths).
 // - `AmlPath.0` is `segments`. `to_text` is `reportedText` (host) or `report(to:)`.
 // - `NameString.parse` and `AmlPath.parse` take a `Span<UInt8>` of UTF-8 (host: `String`).
 // - Every `Vec::push` is an infallible append: allocation failure traps (see Aml.swift).
 
+import Alloc
 import Fmt
 
 /// One four-character name segment, padded with `_` (`_SB_`, `PCI0`).
@@ -144,16 +148,18 @@ public struct NameString: ~Copyable {
     /// Where resolution starts.
     public var anchor: Anchor
     /// The segments, outermost first.
-    public var segs: UniqueArray<NameSeg>
+    public var segs: TryArray<NameSeg>
 
-    public init(anchor: Anchor, segs: consuming UniqueArray<NameSeg>) {
+    public init(anchor: Anchor, segs: consuming TryArray<NameSeg>) {
         self.anchor = anchor
         self.segs = segs
     }
 
     /// Rust's `.clone()`.
     public func clone() -> NameString {
-        NameString(anchor: anchor, segs: segs.clone())
+        var out = TryArray<NameSeg>()
+        do { try out.append(copying: segs.span) } catch { fatalError("NameString.clone: out of memory") }
+        return NameString(anchor: anchor, segs: out)
     }
 
     /// True for a single segment without a prefix: the only form that
@@ -178,11 +184,12 @@ public struct NameString: ~Copyable {
             anchor = .relative(up16)
             restStart = up
         }
-        var segs = UniqueArray<NameSeg>()
+        var segs = TryArray<NameSeg>()
         if restStart < s.count {
             try splitDots(s, from: restStart) { (part) throws(AmlError) in
                 guard let seg = NameSeg(padded: part) else { throw .invalidName }
-                segs.append(seg)
+                // Rust's `Vec::push` aborts; lib/aml#2's stream.rs `try_reserve_exact`s `segs`.
+                do { try segs.tryAppend(seg) } catch { fatalError("NameString.parse: out of memory") }
             }
         }
         return NameString(anchor: anchor, segs: segs)
@@ -237,7 +244,13 @@ public struct AmlPath: ~Copyable {
         let start = (s.count > 0 && s[0] == 0x5C) ? 1 : 0
         if start < s.count && s[start] == 0x5E { throw .invalidName }
         let n = try NameString.parse(s.extracting(start..<s.count))
-        return AmlPath(segments: n.segs.clone())
+        var out = UniqueArray<NameSeg>(capacity: n.segs.count)
+        var i = 0
+        while i < n.segs.count {
+            out.append(n.segs[i])
+            i += 1
+        }
+        return AmlPath(segments: out)
     }
 
     /// The last segment, or `nil` for the root.

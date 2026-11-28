@@ -2,7 +2,7 @@
 slice: lib/aml#1
 state: review
 worker: port-worker
-cycles: 3
+cycles: 4
 tests: 0 of 0 Rust tests ported (the slice's files hold no #[test]; the crate's tests live in src/tests/ and belong to later slices)
 ---
 
@@ -46,3 +46,16 @@ Rust, and the old "changes nothing" deviation is gone.
 
 Round 3 (cycles 3): pinned the slots-reserve NoMemory (n == 1, next index 4), listed the dropped
 derived Debug impls in Name/Value/Host headers, and added the escape expectation for ErrorText.
+
+Round 4 (cycles 4; owner ruling, ADR-0009 Consequences): `Value.buffer` is `TryArray<UInt8>` and
+`Value.package` is `TryArray<Value>` (exec.rs 1306-1310, 1334-1352 `try_reserve` them, lib/aml#3);
+`NameString.segs` is `TryArray<NameSeg>` (stream.rs 176-182 `try_reserve_exact`, lib/aml#2). The
+reserve sites are not ported here. Decisions: `Value.clone()` of a buffer or package, `toBuffer`'s
+own allocation, `NameString.clone()` and `NameString.parse`'s pushes all TRAP on a failed reserve
+(Rust's `Vec::clone`/`push` abort; none of them returned `NoMemory`), they do not throw.
+`toBuffer` returns `TryArray<UInt8>` (it becomes a `Value.buffer`). `TryArray<Value>` has no `==`
+(its `Equatable` needs `Copyable` elements), so `Value ==` compares packages by span. `AmlPath.parse`
+copies `n.segs` into the `UniqueArray` `AmlPath.segments`. The Aml.swift deviation note now names
+each TryArray and which later slice adds its reserve. Tests: helpers `tryBytes`/`bytes(TryArray)`;
+package tests build with `tryAppend` (`TryArray.append` needs a prior reserve). `tools/dev test
+abyss-acpi` and `tools/dev embedded Aml` pass under the cap.

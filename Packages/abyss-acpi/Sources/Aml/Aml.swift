@@ -48,7 +48,11 @@
 //   `NameString`, `AmlPath` and `Reference` are `~Copyable` with an explicit `clone()` where
 //   Rust's `.clone()` is used (docs/PORTING_SPEC.md §4.3-4.4); see each file's header.
 // - Rust's `try_reserve` -> `Error::NoMemory` in `Namespace.add` is `Alloc.TryArray.reserve` (a
-//   `Vec` that is ever try_reserved is a `TryArray`, ALLOC.md §3). The other `Vec`s are
+//   `Vec` that is ever try_reserved, in any slice, is a `TryArray` from its declaring slice:
+//   ALLOC.md §3, ADR-0009). The TryArrays here are `Namespace.slots`, each node's `children`,
+//   `NameString.segs` (stream.rs, lib/aml#2, `try_reserve_exact`), `Value.buffer` and
+//   `Value.package` (exec.rs, lib/aml#3, `try_reserve`); lib/aml#2 and #3 add those reserves, this
+//   slice only declares the types. The other `Vec`s (`AmlPath.segments`, strings) are
 //   `UniqueArray`s, whose growth traps; the `NoMemory` from a count that does not fit `u32` is kept.
 
 import Fmt

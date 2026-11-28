@@ -169,7 +169,7 @@ extension AmlSuite {
     #expect(Object.external(6, 2).methodArgs == nil)
     #expect(Object.external(6, 0).objectType == .device)
     #expect(Object.external(200, 0).objectType == .uninitialized)
-    #expect(Object.name(.buffer(unique([1]))).objectType == .buffer)
+    #expect(Object.name(.buffer(tryBytes([1]))).objectType == .buffer)
     #expect(Object.processor(id: 1, pblk: 2, pblkLen: 3).objectType == .processor)
     #expect(Object.powerResource(systemLevel: 1, resourceOrder: 2).clone().objectType == .powerResource)
     #expect(Object.region(Region(space: .systemIo, base: 1, len: 2, pci: nil)).objectType == .region)

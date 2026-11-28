@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Ported from AbyssBSD-Rust lib/aml (9a63d8e): lib/aml#1 has no #[test]s of its own; these
 // pin the behaviour of the slice's types (the cases are derived from the Rust source).
+import Alloc
 import Fmt
 import Testing
 
@@ -71,21 +72,21 @@ extension AmlSuite {
     #expect(ObjectType(rawValue: 17) == nil)
     #expect(Value.integer(1).objectType == .integer)
     #expect(Value.reference(Reference(.debug)).objectType == .uninitialized)
-    #expect(Value.package(UniqueArray()).objectType == .package)
+    #expect(Value.package(TryArray()).objectType == .package)
 }
 
 @Test func valueCloneIsDeepAndEqualityStructural() {
-    var inner = UniqueArray<Value>()
-    inner.append(.integer(7))
-    inner.append(.string(unique(Array("hi".utf8))))
-    inner.append(.name(Namespace.root, nm("FOO")))
-    inner.append(.reference(Reference(.local(3, 1))))
+    var inner = TryArray<Value>()
+    try! inner.tryAppend(.integer(7))
+    try! inner.tryAppend(.string(unique(Array("hi".utf8))))
+    try! inner.tryAppend(.name(Namespace.root, nm("FOO")))
+    try! inner.tryAppend(.reference(Reference(.local(3, 1))))
     let v = Value.package(inner)
     let c = v.clone()
     check(v == c)
     check(v != .integer(7))
     check(Value.integer(1) != .integer(2))
-    check(Value.string(unique([65])) != .buffer(unique([65])))
+    check(Value.string(unique([65])) != .buffer(tryBytes([65])))
     check(Reference(.local(3, 1)) != Reference(.arg(3, 1)))
     check(Reference(.local(3, 1)) != Reference(.local(4, 1)))
     check(Reference(.node(Namespace.root)).node == Namespace.root)
@@ -102,11 +103,11 @@ extension AmlSuite {
     let s = Value.string(unique([0x61, 0x62]))
     check(s.stringBytes?.count == 2)
     check(s.bufferBytes == nil)
-    let b = Value.buffer(unique([1, 2, 3]))
+    let b = Value.buffer(tryBytes([1, 2, 3]))
     check(b.bufferBytes?.count == 3)
     check(b.stringBytes == nil)
-    var p = UniqueArray<Value>()
-    p.append(.integer(1))
+    var p = TryArray<Value>()
+    try! p.tryAppend(.integer(1))
     let pv = Value.package(p)
     check(pv.packageElements?.count == 1)
     check(Value.integer(1).packageElements == nil)
@@ -114,19 +115,19 @@ extension AmlSuite {
 
 @Test func conversionErrors() {
     #expect(throws: AmlError.typeMismatch) { try Value.uninitialized.toInteger(.w64) }
-    #expect(throws: AmlError.typeMismatch) { _ = try Value.package(UniqueArray()).toBuffer(.w64) }
+    #expect(throws: AmlError.typeMismatch) { _ = try Value.package(TryArray()).toBuffer(.w64) }
     #expect(throws: AmlError.typeMismatch) { _ = try Value.reference(Reference(.debug)).toAmlString(.w32) }
 }
 
 @Test func conversionExamples() throws {
     #expect(try Value.integer(0x1_0000_0001).toInteger(.w32) == 1)
     #expect(try Value.string(unique(Array("  0x1F".utf8))).toInteger(.w64) == 0x1F)
-    #expect(try Value.buffer(unique([1, 2, 3, 4, 5])).toInteger(.w32) == 0x0403_0201)
+    #expect(try Value.buffer(tryBytes([1, 2, 3, 4, 5])).toInteger(.w32) == 0x0403_0201)
     #expect(bytes(try Value.integer(0x0102).toBuffer(.w32)) == [2, 1, 0, 0])
     #expect(bytes(try Value.string(unique([0x41])).toBuffer(.w64)) == [0x41, 0])
     #expect(bytes(try Value.integer(0xabc).toAmlString(.w32)) == Array("00000ABC".utf8))
     #expect(bytes(try Value.integer(0xabc).toAmlString(.w64)) == Array("0000000000000ABC".utf8))
-    #expect(bytes(try Value.buffer(unique([1, 0xab])).toAmlString(.w64)) == Array("0x01 0xAB".utf8))
+    #expect(bytes(try Value.buffer(tryBytes([1, 0xab])).toAmlString(.w64)) == Array("0x01 0xAB".utf8))
     #expect(parseDecPrefix(Array("123x".utf8).span) == 123)
     #expect(parseDecPrefix(Array("18446744073709551617".utf8).span) == 1)
     #expect(bytes(stringFromBytes([0x41, 0xC3, 0xA9].span)) == [0x41, 0x3F, 0x3F])
