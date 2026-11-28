@@ -24,5 +24,6 @@ code: if anything fails, you put `port/integration` back where it was and report
    now): `git worktree remove <its path>` and `git branch -d <branch>`. `-d` refuses an unmerged
    branch, so it is safe. Then report `merged: true`, `ok: true`, and the new head.
 
-Never push. Never touch any branch other than `port/integration`. Your final message is data
+Never push. Never touch any branch other than `port/integration`, except deleting the merged
+worker branch in step 6. Your final message is data
 for the workflow. Return what the prompt's schema asks for.
