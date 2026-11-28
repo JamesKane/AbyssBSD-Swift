@@ -18,7 +18,7 @@
 //   existentials. Its methods are `mutating`, as Rust's `&mut self`, and the defaults are
 //   in a protocol extension.
 // - `Result<T, HostError>` is `throws(HostError)`. `Vec<u8>` returned by `transfer` is a
-//   `UniqueArray<UInt8>`. `&Value` in `debug` is `borrowing Value`.
+//   `TryArray<UInt8>` (Rust moves it straight into `Value::Buffer`, now a `TryArray`: ADR-0009). `&Value` in `debug` is `borrowing Value`.
 // - `BufferTransfer<'a>` and `GpioAccess<'a>` hold borrowed slices, so they are `~Escapable`
 //   and hold `Span<UInt8>`s; `Option<&[u8]>` is `Span<UInt8>?`. Their derived `Debug` is
 //   dropped (nothing formats them), as is that of `AccessWidth`, `PciAddress` and `RegionAccess`.
@@ -28,6 +28,7 @@
 // - `data_table`'s `Option<(u64, u64)>` is `(address: UInt64, length: UInt64)?`.
 // - `mod attrib`'s constants are `Attrib`'s static lets.
 
+import Alloc
 import Fmt
 
 /// Operation region address spaces (ACPI 6.5 §19.6.100, Table 19.36).
@@ -351,7 +352,7 @@ public protocol Host: ~Copyable {
     /// (status, length, data for SMBus).
     ///
     /// - Throws: `HostError.unsupported` by default.
-    mutating func transfer(_ req: borrowing BufferTransfer) throws(HostError) -> UniqueArray<UInt8>
+    mutating func transfer(_ req: borrowing BufferTransfer) throws(HostError) -> TryArray<UInt8>
 
     /// Reads GPIO pins.
     ///
@@ -396,7 +397,7 @@ public protocol Host: ~Copyable {
 }
 
 extension Host where Self: ~Copyable {
-    public mutating func transfer(_ req: borrowing BufferTransfer) throws(HostError) -> UniqueArray<UInt8> {
+    public mutating func transfer(_ req: borrowing BufferTransfer) throws(HostError) -> TryArray<UInt8> {
         throw .unsupported
     }
 

@@ -2,7 +2,7 @@
 slice: lib/aml#1
 state: review
 worker: port-worker
-cycles: 4
+cycles: 5
 tests: 0 of 0 Rust tests ported (the slice's files hold no #[test]; the crate's tests live in src/tests/ and belong to later slices)
 ---
 
@@ -16,11 +16,7 @@ Cycle 1 (owner rulings of 2026-11-28, ADR-0009):
   both structs are `~Copyable` with `clone()`. Test: a table's blob is freed when its last node
   (method, field unit, and a cloned object) goes (`SharedDebug.live`).
 - `Namespace.slots` and each node's `children` are `Alloc.TryArray`; `add` does
-  `reserve(1)` and throws `noMemory`. Decision: `add` reserves `children` (and `slots`) BEFORE
-  it changes anything, where Rust reserves after it has popped/pushed the slot (which leaves a
-  stray slot on failure). The error and its triggers are the same; a failed add changes nothing,
-  which the failure-injection test (`Heap.failAfter(0)`, both the children and the slots paths)
-  checks. `Namespace.init` traps on OOM (Rust `vec![root]`).
+  `reserve(1)` and throws `noMemory`. (Superseded in Cycle 2: `add` follows Rust's order, slot first, then the reserve.) `Namespace.init` traps on OOM (Rust `vec![root]`).
 - `Boxed<T>` is now a typealias of `TryArray<T>` with a `Box::new` init and a `value` accessor
   (UniqueBox stays unused; the recursive `Location`/`Value` blow-up is the known one). Finding, OWED A PROBE by the owner
   (I cannot write `tools/probes`): a `fatalError` path inside an `init` that has built `self` as
@@ -59,3 +55,8 @@ copies `n.segs` into the `UniqueArray` `AmlPath.segments`. The Aml.swift deviati
 each TryArray and which later slice adds its reserve. Tests: helpers `tryBytes`/`bytes(TryArray)`;
 package tests build with `tryAppend` (`TryArray.append` needs a prior reserve). `tools/dev test
 abyss-acpi` and `tools/dev embedded Aml` pass under the cap.
+
+Round 5 (cycles 5; review): `Host.transfer` and its default now return `TryArray<UInt8>` (Rust moves
+the `Vec` into `Value::Buffer`, interp/field.rs 212-213, 296-297; no copy). Value.swift header
+notes corrected (TryArray payloads named; `toBuffer` is a `TryArray`). The Cycle 1 "reserve before
+change" sentence is marked superseded.

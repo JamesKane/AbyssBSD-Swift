@@ -13,7 +13,7 @@
 // (observable conversion results: string forms of integers and buffers).
 //
 // Differences from Rust:
-// - `Value`, `Location` and `Reference` own `UniqueArray`s and `Boxed` cells (a one-element `TryArray`: see `Boxed`), so they are
+// - `Value`, `Location` and `Reference` own `UniqueArray`s, `TryArray` payloads (`Value.buffer`, `Value.package`) and `Boxed` cells (a one-element `TryArray`: see `Boxed`), so they are
 //   `~Copyable` (PORTING_SPEC §4.3-4.4). Rust's `.clone()` is `clone()` (deep, infallible: an
 //   allocation failure traps, as in Aml.swift; the `Buffer` and `Package` clones copy into
 //   `TryArray`s and trap on a failed reserve, as Rust's `Vec::clone` aborts).
@@ -24,8 +24,8 @@
 //   on borrowed values (SE-0499). `Value`'s `Default` is `Value.uninitialized`.
 // - `String` is `UniqueArray<UInt8>` of UTF-8 (AML strings are ASCII: `stringFromBytes` maps
 //   anything else to `?`). `as_str` is `stringBytes` (a `Span<UInt8>`), `as_buffer` is
-//   `bufferBytes`, `as_package` is `packageElements`. The conversions return a fresh
-//   `UniqueArray<UInt8>` (`toBuffer`, `toAmlString`), as `Vec`/`String` were returned.
+//   `bufferBytes`, `as_package` is `packageElements`. The conversions return fresh
+//   arrays, as `Vec`/`String` were returned: `toBuffer` a `TryArray<UInt8>`, `toAmlString` a `UniqueArray<UInt8>`.
 // - The derived `Debug` of `Value`, `IntWidth`, `ObjectType`, `Location` and `Reference` is dropped: nothing in this slice prints a value (tests that
 //   format one in an assertion message use the borrowed value itself).
 // - `ObjectType.from_u8` is `init?(rawValue:)`, since the codes are the raw values.
