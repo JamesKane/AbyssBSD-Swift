@@ -120,18 +120,19 @@ the docs, except its own status file.
 
 | Rust | Swift (Embedded tiers) | Swift (host) |
 |---|---|---|
-| `Vec<T>` | `UniqueArray<T>` (ARC-free; probed 2026-11-28) | `[T]` |
+| `Vec<T>` | `UniqueArray<T>` (ARC-free; probed 2026-11-28). A `Vec` that is ever `try_reserve`d is a `TryArray<T>` (`Alloc`, docs/design/ALLOC.md) for its whole life | `[T]` |
 | `Box<T>` | `UniqueBox<T>` | a value or a class |
 | `[T; N]` | `InlineArray<N, T>`, **never iterated with `for … in`** (it copies) | same |
 | `&[T]` / `&mut [T]` | `Span<T>` / `MutableSpan<T>`, `inout` | same |
 | `String` / `&str` | `StaticString`, or `UniqueArray<UInt8>`/`Span<UInt8>` of UTF-8. Text is bytes | `String` |
 | `BTreeMap`, `BTreeSet`, `VecDeque` | `Collections`: `OrderedMap`, `OrderedSet`, `Deque` (docs/design/COLLECTIONS.md). A tuple key becomes a small named `@frozen struct` with a lexicographic `<` | the same, for parity |
 | `HashMap` (17 uses, all outside lib) | decided with the kernel split | `Dictionary` |
-| `Arc<T>` | an intrusive atomic count in the record, decided with the kernel split ADR | a class |
-| `impl Drop` | `deinit` on a `~Copyable` struct; `consuming` plus `discard self` to opt out | same |
+| `Arc<[T]>` / `Arc<[u8]>` of plain data | `SharedArray<T>` / `SharedBytes` (`Shared`, docs/design/SHARED.md, ADR-0009): `~Copyable`, `clone()`; a struct holding one becomes `~Copyable` with `clone()` | the same, for parity |
+| `Arc<T>` (anything else) | an intrusive atomic count in the record, decided with the kernel split ADR | a class |
+| `impl Drop` | `deinit` on a `~Copyable` struct; `consuming` plus `discard self` to opt out. **Except a `Drop` that writes `self`** (zeroing key material): a `deinit` can't write `self` and runs on a moved copy, and a `consuming` method copies `self` too. Port it as `mutating func zeroize()`, storing through `Crypto.wipe` (`@inline(never) @_optimize(none)`, so the stores survive), and have the storage owner call it in place before the value dies. A value dropped without it is not cleared; say so in the type's doc comment (`tools/probes/deinit-zeroize.swift`) | same |
 | no `Clone`/`Copy` derive or impl on a Rust type | `~Copyable` (move-only, as in Rust): a Swift struct is implicitly copyable, so suppress it. A Rust type that is `Clone` but not `Copy` and is cheap to copy may stay copyable; say so under deviations | |
 | iterator chains | index loops in kernel and loader code; chains are fine in lib code if they compile for Embedded without allocating, and in host code | anything |
-| `try_reserve` → `ENOMEM` | fallible growth that throws; never trap on allocation in kernel code | |
+| `try_reserve` / `try_reserve_exact` → `ENOMEM` | `TryArray.reserve(_:)` / `reserveExact(_:)` `throws(AllocError)`; `VecDeque::try_reserve` → `Deque.reserve(_:) throws(AllocError)`. Never trap on allocation in kernel code. Infallible growth traps (ADR-0009 §1) | |
 
 **Buffer reuse.** Where the Rust code writes into a caller's buffer, keep it that way: take
 `inout`/`MutableSpan` and return a count. Don't return a fresh collection (it allocates, and
@@ -253,6 +254,8 @@ against it, or when it changes the shape of a type that many slices touch.
 |---|---|
 | `new/fmt`: `Fmt` (`TextOutput`, integer formatting, `report(_:to:)`) | 287 `format!`/`write!` sites, 32 `Display` impls and 278 `kprintln!` sites. Every Embedded slice that prints is written against it |
 | `new/collections`: `Collections` (`OrderedMap`, `OrderedSet`, `Deque`) | 583 `BTreeMap`/`BTreeSet`/`VecDeque` uses. `Dictionary` and `Set` are ARC |
+| `new/alloc`: `Alloc` (`AllocError`, `Heap`, `TryArray`; `Deque.reserve`) | 44 `try_reserve` sites; 6.4.0's `UniqueArray` cannot fail (ADR-0009, docs/design/ALLOC.md) |
+| `new/shared`: `Shared` (`SharedArray`, `SharedBytes`) | `Arc<[T]>` in `lib/aml`, `kernel/src/proc.rs`, `sys/vfs`, `sys/security`, `sys/net` (ADR-0009, docs/design/SHARED.md) |
 
 **With the port, as seams in the slices that own the types** (the plan puts a `seam:` note on
 those slices; the worker adds the hook and the reviewer checks it costs nothing on FreeBSD paths):
