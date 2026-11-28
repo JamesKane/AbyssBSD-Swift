@@ -17,6 +17,21 @@
 # $ABYSS_TOOLCHAIN (a toolchain root containing usr/bin/swift).
 set -eu
 
+# Memory cap. Every invocation runs in its own transient systemd scope, so a
+# runaway compiler is killed there, alone (OOMPolicy=continue), and the build
+# fails like any other, instead of the global OOM killer taking the terminal
+# with it (2026-11-28: one Embedded swift-frontend reached 16.7 GB).
+# $ABYSS_MEM_MAX sets the cap (default 8G); "none" turns it off. Without a
+# systemd user session (FreeBSD, macOS, containers) it runs uncapped.
+if [ -z "${ABYSS_CAPPED:-}" ] && [ "${ABYSS_MEM_MAX:-8G}" != none ] &&
+   command -v systemd-run >/dev/null 2>&1 &&
+   [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
+    export ABYSS_CAPPED=1
+    exec systemd-run --user --scope --quiet --collect \
+        -p MemoryMax="${ABYSS_MEM_MAX:-8G}" -p MemorySwapMax=0 -p OOMPolicy=continue \
+        "$0" "$@"
+fi
+
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 if [ -n "${ABYSS_TOOLCHAIN:-}" ]; then
