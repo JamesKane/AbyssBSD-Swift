@@ -39,3 +39,69 @@ private func parseResult(_ s: String) -> Result<Guid, Guid.ParseError> {
     #expect(s[14] == UInt8(ascii: "8"))
     #expect(s[19] == UInt8(ascii: "B"))
 }
+
+private func be(_ b: [UInt8]) -> Guid {
+    var a = InlineArray<16, UInt8>(repeating: 0)
+    for i in 0..<16 { a[i] = b[i] }
+    return Guid(beBytes: a)
+}
+
+// Not Rust #[test]s: coverage for the hand-written parts of the port.
+
+@Test func fieldInitAgreesWithTheTextAndBothByteEncodings() {
+    let g = Guid(
+        data1: 0xC12A_7328, data2: 0xF81F, data3: 0x11D2,
+        data4: [0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B])
+    #expect(g == Guid.mustParse(esp))
+    #expect(g.reportedText == esp)
+    let textual: [UInt8] = [
+        0xC1, 0x2A, 0x73, 0x28, 0xF8, 0x1F, 0x11, 0xD2, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E,
+        0xC9, 0x3B,
+    ]
+    #expect(be(textual) == g)
+    let u = g.uefiBytes
+    #expect(Guid(uefiBytes: u) == g)
+    // data4 keeps its byte order in the UEFI form.
+    for i in 8..<16 { #expect(u[i] == textual[i]) }
+    // A non-palindromic data4 with high bits set round-trips.
+    let h = Guid(
+        data1: 0x0102_0304, data2: 0x0506, data3: 0x0708,
+        data4: [0x80, 0x01, 0xFE, 0x7F, 0x00, 0xFF, 0x10, 0x20])
+    #expect(h.reportedText == "01020304-0506-0708-8001-FE7F00FF1020")
+    #expect(Guid(uefiBytes: h.uefiBytes) == h)
+    #expect(Guid.nil == Guid(data1: 0, data2: 0, data3: 0, data4: InlineArray(repeating: 0)))
+    #expect(Guid.nil.reportedText == "00000000-0000-0000-0000-000000000000")
+}
+
+@Test func orderingIsFieldsThenData4Bytewise() {
+    // For each byte position p: a < b when they differ first at p, whatever
+    // follows (Rust's derived Ord over data1, data2, data3, data4 bytes).
+    for p in 0..<16 {
+        var a = [UInt8](repeating: 0, count: 16)
+        var b = [UInt8](repeating: 0, count: 16)
+        a[p] = 0x01
+        b[p] = 0x02
+        for q in (p + 1)..<16 {
+            a[q] = 0xFF
+            b[q] = 0x00
+        }
+        let ga = be(a)
+        let gb = be(b)
+        #expect(ga < gb, "byte \(p)")
+        #expect(!(gb < ga), "byte \(p)")
+        #expect(!(ga < ga))
+        // Across the 0x7f / 0x80 boundary the order is unsigned.
+        a[p] = 0x7F
+        b[p] = 0x80
+        #expect(be(a) < be(b), "byte \(p) unsigned")
+    }
+    #expect(Guid.nil < be([UInt8](repeating: 0xFF, count: 16)))
+    #expect(Guid.nil <= Guid.nil)
+}
+
+@Test func debugReports() {
+    #expect(Guid.mustParse(esp).debugReportedText == "Guid(\(esp))")
+    #expect(Guid.ParseError.length.debugReportedText == "Length")
+    #expect(Guid.ParseError.separator.debugReportedText == "Separator")
+    #expect(Guid.ParseError.digit.debugReportedText == "Digit")
+}

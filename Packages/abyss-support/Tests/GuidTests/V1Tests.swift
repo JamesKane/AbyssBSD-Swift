@@ -8,10 +8,16 @@ private let gregorianOffset: UInt64 = 0x01B2_1DD2_1381_4000
 private typealias Uuid = InlineArray<16, UInt8>
 
 private func fields(_ u: Uuid) -> (UInt32, UInt16, UInt16, UInt16, [UInt8]) {
-    // Host byte order: little-endian on both targets.
+    // Host byte order, as Rust's from_ne_bytes.
+    #if _endian(little)
     let low = UInt32(u[0]) | UInt32(u[1]) << 8 | UInt32(u[2]) << 16 | UInt32(u[3]) << 24
     let mid = UInt16(u[4]) | UInt16(u[5]) << 8
     let hi = UInt16(u[6]) | UInt16(u[7]) << 8
+    #else
+    let low = UInt32(u[3]) | UInt32(u[2]) << 8 | UInt32(u[1]) << 16 | UInt32(u[0]) << 24
+    let mid = UInt16(u[5]) | UInt16(u[4]) << 8
+    let hi = UInt16(u[7]) | UInt16(u[6]) << 8
+    #endif
     let seq = UInt16(u[8]) << 8 | UInt16(u[9])
     return (low, mid, hi, seq, (10..<16).map { u[$0] })
 }
@@ -94,3 +100,88 @@ private func gen(
     }
     #expect(throws: V1.EtherError.full) { try g.etherAdd(mac(0x10, 0, 0, 0, 0, 9)) }
 }
+
+// Not Rust #[test]s: vectors generated from the baseline (v1.rs at 9a63d8e) for the
+// generator's wrapping and slot-shuffling behaviour. Raw bytes are the little-endian
+// host's, so they are checked only there.
+
+private func hex(_ u: Uuid) -> String {
+    var s = ""
+    for i in 0..<16 {
+        let b = u[i]
+        s += String(b >> 4, radix: 16) + String(b & 15, radix: 16)
+    }
+    return s
+}
+
+@Test func etherErrorDebugText() {
+    #expect(V1.EtherError.invalid.debugReportedText == "Invalid")
+    #expect(V1.EtherError.exists.debugReportedText == "Exists")
+    #expect(V1.EtherError.full.debugReportedText == "Full")
+    #expect(V1.EtherError.absent.debugReportedText == "Absent")
+}
+
+#if _endian(little)
+@Test func baselineVectorsForEmptyBatchAndSequenceWrap() {
+    // An empty batch still makes the node and sequence and records time - 1.
+    var g = V1.Generator()
+    var none = [Uuid]()
+    gen(&g, 100, { 0x1234_5678 }, &none)
+    var one = make(1)
+    gen(&g, 100, { 0x1234_5678 }, &one)
+    #expect(hex(one[0]) == "64000000000000109678795678567856")
+
+    // Time 0, empty: last.time wraps to the 60-bit maximum, so the next batch
+    // takes the next sequence.
+    var h = V1.Generator()
+    gen(&h, 0, { 0x1234_5678 }, &none)
+    gen(&h, 5, { 0x1234_5678 }, &one)
+    #expect(hex(one[0]) == "05000000000000109679795678567856")
+
+    // The 14-bit sequence wraps from 0x3fff to 0.
+    var w = V1.Generator()
+    gen(&w, 1000, { 0x3fff }, &one)
+    #expect(hex(one[0]) == "e803000000000010bfffff3fff3fff3f")
+    gen(&w, 1000, { 0x3fff }, &one)
+    #expect(hex(one[0]) == "e8030000000000108000ff3fff3fff3f")
+    gen(&w, 1000, { 0x3fff }, &one)
+    #expect(hex(one[0]) == "e8030000000000108001ff3fff3fff3f")
+
+    // The 60-bit clock wraps across a batch.
+    var c = V1.Generator()
+    var three = make(3)
+    gen(&c, (1 << 60) - 1, { 0x1234_5678 }, &three)
+    #expect(hex(three[0]) == "ffffffffffffff1f9678795678567856")
+    #expect(hex(three[1]) == "00000000000000109678795678567856")
+    #expect(hex(three[2]) == "01000000000000109678795678567856")
+}
+
+@Test func aMadeUpNodeMovesUpAndReturnsAsAddressesComeAndGo() throws {
+    var g = V1.Generator()
+    var u = make(1)
+    let r: () -> UInt32 = { 0x1234_5678 }
+    gen(&g, 1000, r, &u)
+    #expect(hex(u[0]) == "e8030000000000109678795678567856")
+    for i in 1...3 { try g.etherAdd(mac(0x10, 0, 0, 0, 0, UInt8(i))) }
+    // Slots: 1, 2, 3, then the made-up node; the first is the node, and a new one
+    // restarts the sequence.
+    gen(&g, 2000, r, &u)
+    #expect(hex(u[0]) == "d0070000000000109678100000000001")
+    try g.etherDel(mac(0x10, 0, 0, 0, 0, 1))
+    try g.etherDel(mac(0x10, 0, 0, 0, 0, 2))
+    try g.etherDel(mac(0x10, 0, 0, 0, 0, 3))
+    // The made-up node is back, with the same address.
+    gen(&g, 3000, r, &u)
+    #expect(hex(u[0]) == "b80b0000000000109678795678567856")
+    gen(&g, 3000, r, &u)
+    #expect(hex(u[0]) == "b80b0000000000109679795678567856")
+
+    // With the made-up node in the last slot, the fourth address replaces it.
+    var f = V1.Generator()
+    gen(&f, 1000, r, &u)
+    for i in 1...4 { try f.etherAdd(mac(0x10, 0, 0, 0, 0, UInt8(i))) }
+    #expect(throws: V1.EtherError.full) { try f.etherAdd(mac(0x10, 0, 0, 0, 0, 5)) }
+    gen(&f, 4000, r, &u)
+    #expect(fields(u[0]).4 == [0x10, 0, 0, 0, 0, 1])
+}
+#endif

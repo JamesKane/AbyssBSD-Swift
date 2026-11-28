@@ -21,8 +21,10 @@
 //   output slice is `inout MutableSpan<InlineArray<16, UInt8>>`.
 // - A 6-byte address is held inside as a 48-bit big-endian `UInt64` (equality is the
 //   same); the API takes `InlineArray<6, UInt8>`.
-// - The derived `Debug` of `Generator` is not carried over (its fields are private);
-//   `EtherError`'s is a hand-written `DebugReportable`.
+// - The derived `Debug` of `Generator` (and of the private `Node` and `Last`) is not
+//   carried over: the baseline has no consumer (kernel/src/uuid.rs holds and calls a
+//   Generator, nothing formats one). `EtherError`'s is a hand-written `DebugReportable`.
+// - `Generator` is `Sendable` (Rust's is auto `Send + Sync`), so a kernel global can hold it.
 // - Host byte order is little-endian on both targets; a big-endian build swaps.
 
 import Fmt
@@ -73,7 +75,7 @@ public enum V1 {
     }
 
     /// The generator's state.
-    public struct Generator {
+    public struct Generator: Sendable {
         var last: Last?
         var ether: InlineArray<4, Node>
 
