@@ -83,6 +83,8 @@ public enum ChaCha20 {
     }
 
     /// A keystream: `key` from block `counter` on.
+    ///
+    /// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop`.
     public struct Stream: ~Copyable {
         var key: InlineArray<32, UInt8>
         var counter: UInt128

@@ -33,6 +33,8 @@ private func bmul64(_ x: UInt64, _ y: UInt64) -> UInt64 {
 }
 
 /// The hash key H, with its bit-reversed halves.
+///
+/// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop`.
 public struct Ghash: ~Copyable {
     var h0: UInt64
     var h1: UInt64

@@ -159,7 +159,8 @@ public struct Blake2b: Sendable {
             out[i] = full[i]
             i += 1
         }
-        h = InlineArray(repeating: 0)
-        buf = InlineArray(repeating: 0)
+        wipe(&full, to: InlineArray(repeating: 0))
+        wipe(&h, to: InlineArray(repeating: 0))
+        wipe(&buf, to: InlineArray(repeating: 0))
     }
 }

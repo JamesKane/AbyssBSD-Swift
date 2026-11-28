@@ -10,12 +10,14 @@
 //   can reach 2^64 (the design of the 26-bit representation). The final reduction's
 //   `wrapping_*` calls are `&+`/`&-`.
 // - `Poly1305` is `~Copyable` (Rust's is `Clone` and has a `Drop` that clears `r`, `pad`, `h`).
-//   `clone()` is the explicit copy the baseline's ChaCha20-Poly1305 needs. Swift 6.4 cannot
+//   `clone()` is Rust's derived `Clone` (nothing in this module calls it now). Swift 6.4 cannot
 //   write in `deinit` (see Crypto.swift): `finish` clears the key state on the way out (it is `mutating`) and
 //   `zeroize()` does it on request.
 // - The hand-written `Debug` is dropped (see Crypto.swift).
 
 /// A MAC in progress.
+///
+/// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop`.
 public struct Poly1305: ~Copyable {
     /// Bytes in a tag.
     public static let tagLength = 16

@@ -2,7 +2,7 @@
 slice: lib/crypto#1
 state: review
 worker: port-worker
-cycles: 1
+cycles: 2
 tests: 0 of 0 Rust tests ported (the crate's 14 are in lib/crypto#2)
 ---
 
@@ -18,8 +18,12 @@ Rust modules become types or caseless enums in one module (`Sha256.digest`, `Gcm
   Poly1305/ChaCha20Poly1305.Stream/Gcm.Stream `finish` are `mutating`: tag, then `zeroize()`. Listed deviation:
   use-after-finish is no longer a compile error (state is all zero). seal/open use `var s`; `finish` wipes it on
   every path, including a failed open. Every temporary Rust clears is cleared with `wipe` (`zeroFill` is gone).
-- `Gcm.Stream` passes the engine per call, not `let e: Ref<E>`: probed on 6.4.0, `Borrow` and `Ref` do not exist
-  (cannot find type in scope), so there is no stored-borrow type. Listed deviation.
+- `Gcm.Stream<E>` is `~Escapable, ~Copyable` and holds `let e: Ref<E>` as Rust's `Stream<'a, E>` holds `&'a E`; `init`
+  takes the engine, `encrypt`/`decrypt`/`finish` take none. Re-probed on 6.4.0 (reviewer's correction): `Ref` exists and
+  needs no `unsafe`; only `Borrow` is missing. Embedded builds on both arches.
+- Clears through `wipe`: the AES key-schedule words `w` and BLAKE2b's `h`, `buf` (and the `full` copy) in `finish`.
+  Poly1305 `clone()` stays (Rust derives Clone); nothing calls it. `Gcm.open` calls `ctr32` on the whole blocks
+  unconditionally, as Rust does. Every type with `zeroize()` says in its doc comment that a drop without it is not cleared.
 - `MutableSpan._mutatingExtracting` kept (6.4.0 deprecates `extracting(_:)` there); noted in the header.
 - Hash, Blake2b and Hmac types stay copyable (Rust derives Clone; hmac.rs clones hash state); deviation in header.
 - `ChaCha20Poly1305.Stream.finish` calls `mac.finish()` directly (mutating) instead of `mac.clone().finish()`.
@@ -30,7 +34,8 @@ final-release path; sys/random calls `zeroize()` on the per-CPU `ChaCha20.Stream
 Tests not carried over: none in this slice (it has no `#[test]`; tests.rs is lib/crypto#2). Executed evidence for
 CBC, AES-192, block decryption, piecewise streams and open, `ChaCha20.Stream.fill` and long-key HMAC arrives with
 lib/crypto#2's tests.rs (plan: #2 depends on #1); no new golden vectors are added here.
-Notes for the reviewer: before the first commit a temporary smoke test (not committed) checked published
-vectors (SHA-1/256/384/512, BLAKE2b-512, HMAC-SHA256, AES-128/256, GCM, ChaCha20-Poly1305 seal/open) and passed;
-that predates the zeroize rework, whose behaviour change is only the clearing. Embedded builds of Crypto pass on
-amd64 and arm64.
+Notes for the reviewer: cycle 2 re-ran a temporary uncommitted host smoke (swiftc over Sources/Crypto): GCM seal of 16 zero
+bytes with the zero key and nonce gives ct 0388dace60b6a392f328c2b971b2fe78 and tag ab6e47d42cec13bdf53a67b21257bddf
+(NIST test case 2), and `open` with that tag returns true and restores zeros. Embedded builds of Crypto pass on amd64
+and arm64. The cycle-1 smoke (hashes, HMAC, AES, ChaCha20-Poly1305) predates the zeroize rework and was not repeated;
+the vectors arrive with lib/crypto#2.

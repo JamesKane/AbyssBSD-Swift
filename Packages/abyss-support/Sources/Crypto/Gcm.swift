@@ -12,10 +12,9 @@
 // - The module is the caseless enum `Gcm`; `TAG` and `NONCE` are `tagLength` and
 //   `nonceLength`; `Engine` is the protocol `GcmEngine` (declared outside the enum, and
 //   `~Copyable` so that `Soft`, which holds an `Aes`, conforms).
-// - `Stream<'a, E>` holds `&'a E`. Swift 6.4 has no stored borrow that fits a zero-unsafe
-//   module, so `Stream` is not generic and does not hold the engine: `init`, `encrypt`,
-//   `decrypt` and `finish` each take it as a `borrowing` argument (the same engine every
-//   time, as in Rust, where one `Stream` borrows one engine for its life).
+// - `Stream<'a, E>` holds `&'a E`: `Stream<E>` is `~Escapable` and holds `let e: Ref<E>`
+//   (`Ref` exists in 6.4.0, only `Borrow` does not; probed, no `unsafe` needed), so `init`
+//   takes the engine and `encrypt`, `decrypt` and `finish` take none, as in Rust.
 // - `Stream` is `~Copyable` (no `Clone` in Rust, and `Drop` clears `ks` and `y`; Swift 6.4
 //   cannot write in `deinit`, see Crypto.swift, so `finish` (mutating) clears them and `zeroize()`
 //   does so on request).
@@ -45,6 +44,8 @@ public enum Gcm {
     public static let nonceLength = 12
 
     /// AES-GCM in software.
+    ///
+    /// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop` on its fields.
     public struct Soft: GcmEngine, ~Copyable {
         var aes: Aes
         var gh: Ghash
@@ -96,7 +97,11 @@ public enum Gcm {
     }
 
     /// An encryption or decryption in progress.
-    public struct Stream: ~Copyable {
+    ///
+    /// A value dropped without `zeroize()` (or `finish`) is not cleared, unlike Rust's `Drop`.
+    public struct Stream<E: GcmEngine & ~Copyable>: ~Escapable, ~Copyable {
+        /// The engine this stream borrows for its life.
+        let e: Ref<E>
         /// The next counter block.
         var ctr: InlineArray<16, UInt8>
         /// The first counter block, which encrypts the tag.
@@ -111,7 +116,8 @@ public enum Gcm {
         var len: UInt64
 
         /// Starts with `nonce` and the additional data `aad`.
-        public init<E: GcmEngine & ~Copyable>(
+        @_lifetime(borrow e)
+        public init(
             _ e: borrowing E, nonce: borrowing InlineArray<12, UInt8>, aad: Span<UInt8>
         ) {
             var j0 = InlineArray<16, UInt8>(repeating: 0)
@@ -135,6 +141,7 @@ public enum Gcm {
                 }
                 e.ghash(&y, last.span)
             }
+            self.e = Ref(e)
             self.ctr = ctr
             self.j0 = j0
             self.y = y
@@ -146,22 +153,16 @@ public enum Gcm {
         }
 
         /// Encrypts the next piece of plaintext in place.
-        public mutating func encrypt<E: GcmEngine & ~Copyable>(
-            _ e: borrowing E, _ data: inout MutableSpan<UInt8>
-        ) {
-            crypt(e, &data, encrypt: true)
+        public mutating func encrypt(_ data: inout MutableSpan<UInt8>) {
+            crypt(&data, encrypt: true)
         }
 
         /// Decrypts the next piece of ciphertext in place.
-        public mutating func decrypt<E: GcmEngine & ~Copyable>(
-            _ e: borrowing E, _ data: inout MutableSpan<UInt8>
-        ) {
-            crypt(e, &data, encrypt: false)
+        public mutating func decrypt(_ data: inout MutableSpan<UInt8>) {
+            crypt(&data, encrypt: false)
         }
 
-        mutating func crypt<E: GcmEngine & ~Copyable>(
-            _ e: borrowing E, _ data: inout MutableSpan<UInt8>, encrypt: Bool
-        ) {
+        mutating func crypt(_ data: inout MutableSpan<UInt8>, encrypt: Bool) {
             let n = data.count
             len = len &+ UInt64(n)
             var pos = 0
@@ -178,7 +179,7 @@ public enum Gcm {
                 used += take
                 if used == 16 {
                     let p = part
-                    e.ghash(&y, p.span)
+                    e.value.ghash(&y, p.span)
                 }
                 pos = take
             }
@@ -186,18 +187,18 @@ public enum Gcm {
             if whole > 0 {
                 var blocks = data._mutatingExtracting(pos..<pos + whole)
                 if !encrypt {
-                    e.ghash(&y, blocks.span)
+                    e.value.ghash(&y, blocks.span)
                 }
-                e.ctr32(&ctr, &blocks)
+                e.value.ctr32(&ctr, &blocks)
                 if encrypt {
-                    e.ghash(&y, blocks.span)
+                    e.value.ghash(&y, blocks.span)
                 }
             }
             let tail = pos + whole
             if tail < n {
                 ks = InlineArray(repeating: 0)
                 var ksm = ks.mutableSpan
-                e.ctr32(&ctr, &ksm)
+                e.value.ctr32(&ctr, &ksm)
                 part = InlineArray(repeating: 0)
                 var i = 0
                 while tail + i < n {
@@ -211,9 +212,7 @@ public enum Gcm {
         }
 
         /// The tag.
-        public mutating func finish<E: GcmEngine & ~Copyable>(
-            _ e: borrowing E
-        ) -> InlineArray<16, UInt8> {
+        public mutating func finish() -> InlineArray<16, UInt8> {
             if used < 16 {
                 var i = used
                 while i < 16 {
@@ -221,14 +220,14 @@ public enum Gcm {
                     i += 1
                 }
                 let p = part
-                e.ghash(&y, p.span)
+                e.value.ghash(&y, p.span)
             }
             var lens = InlineArray<16, UInt8>(repeating: 0)
             storeBE64(&lens, 0, aad &* 8)
             storeBE64(&lens, 8, len &* 8)
-            e.ghash(&y, lens.span)
+            e.value.ghash(&y, lens.span)
             var t = j0
-            e.encryptBlock(&t)
+            e.value.encryptBlock(&t)
             var i = 0
             while i < 16 {
                 t[i] ^= y[i]
@@ -251,8 +250,8 @@ public enum Gcm {
         data: inout MutableSpan<UInt8>
     ) -> InlineArray<16, UInt8> {
         var s = Stream(e, nonce: nonce, aad: aad)
-        s.encrypt(e, &data)
-        return s.finish(e)
+        s.encrypt(&data)
+        return s.finish()
     }
 
     /// Checks `tag` and decrypts `data` in place; `false` (and `data`
@@ -275,11 +274,11 @@ public enum Gcm {
         s.used = rest == 0 ? 16 : rest
         s.len = UInt64(n)
         var ctr = s.ctr
-        let computed = s.finish(e)
+        let computed = s.finish()
         if !ctEq(computed.span, tag.span) {
             return false
         }
-        if whole > 0 {
+        do {
             var blocks = data._mutatingExtracting(0..<whole)
             e.ctr32(&ctr, &blocks)
         }

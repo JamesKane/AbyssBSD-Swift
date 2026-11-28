@@ -17,7 +17,7 @@
 // - `Aes` is `~Copyable` (Rust's `Aes` is `Clone`, and `Drop` clears the round keys). Swift
 //   6.4 has no way to write in `deinit` (see Crypto.swift), so the round keys are not
 //   cleared at drop; `zeroize()` clears them on request. The key schedule's temporary
-//   words are cleared as in Rust.
+//   words are cleared through `wipe`, as Rust's `w.fill(0)`.
 // - The derived-by-hand `Debug` is dropped (see Crypto.swift).
 
 /// Bytes per block.
@@ -140,6 +140,8 @@ private func invShiftRows(_ s: inout InlineArray<16, UInt8>) {
 }
 
 /// An expanded key.
+///
+/// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop`.
 public struct Aes: ~Copyable {
     var nRounds: Int
     /// Round keys, 16 bytes each, in the order encryption uses them.
@@ -176,9 +178,9 @@ public struct Aes: ~Copyable {
         i = 0
         while i < 60 {
             storeBE32(&rk, 4 * i, w[i])
-            w[i] = 0
             i += 1
         }
+        wipe(&w, to: InlineArray(repeating: 0))
         self.nRounds = rounds
         self.rk = rk
     }

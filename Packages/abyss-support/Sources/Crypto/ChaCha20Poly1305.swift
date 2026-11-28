@@ -35,6 +35,8 @@ public enum ChaCha20Poly1305 {
     }
 
     /// An encryption or decryption in progress.
+    ///
+    /// A value dropped without `zeroize()` is not cleared, unlike Rust's `Drop`.
     public struct Stream: ~Copyable {
         var key: InlineArray<32, UInt8>
         var ctr: UInt128

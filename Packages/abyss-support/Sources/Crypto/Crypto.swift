@@ -32,8 +32,8 @@
 //   streams on every exit path, and every temporary that Rust clears is cleared with `wipe`.
 // - `MutableSpan._mutatingExtracting` is used where Rust uses `split_at_mut`: 6.4.0 deprecates
 //   `extracting(_:)` on `MutableSpan` in its favour.
-// - `Gcm.Stream` does not hold its engine (Rust: `&'a E`): this toolchain has no stored-borrow
-//   type (`Borrow`/`Ref` do not exist in 6.4.0, probed), so the engine is passed per call.
+// - `Gcm.Stream<E>` holds its engine as Rust's `Stream<'a, E>` does, as `let e: Ref<E>` in a
+//   `~Escapable` struct (`Ref` exists in 6.4.0 and needs no `unsafe`; only `Borrow` is missing).
 // - The hash types (`Sha1`, `Sha256`, `Sha384`, `Sha512`, `Blake2b`) and `Hmac.Key`/`Mac` stay
 //   copyable: Rust derives `Clone` for them and hmac.rs clones the keyed states per record.
 // - Hand-written `Debug` impls (which never print a key) are not ported: nothing in
