@@ -41,8 +41,6 @@ private let allVectors: [(String, String)] = v0Compiler + v0Hand + v0Spec + lega
 
 @Test func displayAdapterMatches() {
     for (m, d) in allVectors { #expect(Demangled(Array(m.utf8)).reportedText == d) }
-    // Rust: format!("[{:>6}]", Demangled(b"x")) == "[x]": the adapter ignores the width.
-    #expect("[" + Demangled([0x78]).reportedText + "]" == "[x]")
 }
 
 @Test func prefixVariants() {

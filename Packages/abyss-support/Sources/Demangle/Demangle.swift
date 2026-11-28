@@ -28,6 +28,9 @@
 //   cannot be a `Reportable` in Embedded code, because a `Reportable` must be escapable and
 //   a `Span` is not. `TextOutput.write(demangled:)` is the Embedded form; the host-only
 //   `Demangled` owns a copy of the bytes and is `Reportable`.
+// - Width: Rust's `Display` impl writes straight to the formatter and ignores `{:>6}`. Fmt's
+//   `write(_:width:align:)` always pads a `Reportable`, so a padded `Demangled` differs from
+//   Rust; callers must not pass `width:` for one. `write(demangled:)` has no width parameter.
 // - `char::escape_debug` (string and char constants) has no Embedded equivalent: its
 //   "printable" and "grapheme extend" tables are Rust's, so EscapeTable.swift holds the
 //   resulting ranges, generated from the Rust standard library (Rust 1.99.0).
@@ -70,8 +73,8 @@ public func demangle<O: TextOutput & ~Copyable>(_ sym: Span<UInt8>, to out: inou
 }
 
 extension TextOutput where Self: ~Copyable {
-    /// Writes the demangled form of `sym`: Rust's `format_args!("{}", Demangled(sym))`. Like
-    /// the Rust adapter, it ignores any width.
+    /// Writes the demangled form of `sym`: Rust's `format_args!("{}", Demangled(sym))`. There is no padded
+    /// form of this method.
     @inlinable
     public mutating func write(demangled sym: Span<UInt8>) {
         demangle(sym, to: &self)

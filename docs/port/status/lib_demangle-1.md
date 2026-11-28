@@ -2,11 +2,15 @@
 slice: lib/demangle#1
 state: review
 worker: port-worker
-cycles: 0
+cycles: 1
 tests: 19 of 19 Rust tests ported (18 carried over, writer_errors_propagate has no Swift form: see below)
 ---
 
 Deviations from Rust (all listed in the headers of Sources/Demangle/*.swift):
+- Width: Rust's `Demangled` ignores `{:>6}` and the like. The host-only Swift `Demangled` is a
+  `Reportable`, so `out.write(Demangled(..), width: 6, align: .right)` pads (gives `[     x]`).
+  Callers must not pass `width:` for a `Demangled`, as the Fmt doc comment warns. `write(demangled:)`
+  has no width parameter.
 - `demangle` writes to a `TextOutput`, which cannot fail, so it returns nothing; Rust's
   `Error::Fmt` is gone (the internal error type is `Failure { invalid, tooComplex }`).
 - `&[u8]` is `Span<UInt8>`. `Demangled` (a `Display` adapter) is host-only and owns its bytes
@@ -25,8 +29,10 @@ Deviations from Rust (all listed in the headers of Sources/Demangle/*.swift):
 
 Tests not carried over:
 - `writer_errors_propagate`: a `TextOutput` write cannot fail, so there is no error path to test.
-- `display_adapter_matches` is carried with `reportedText`; its `{:>6}` check asserts the
-  adapter ignores the width (no padding is applied).
+- `display_adapter_matches` is carried with `reportedText` for every golden vector. Its `{:>6}` check
+  (`format!("[{:>6}]", Demangled(b"x")) == "[x]"`) is not carried: Rust's Display forwards to
+  `demangle` and never pads, while the Swift `Demangled` goes through Fmt's
+  `write(_:width:align:)`, which always pads, so the check has no Swift counterpart.
 
 Added: `demangleMatchesRustGoldenVectors` and `escapeTableMatchesRustEscapeDebug`, replaying
 the Rust generators (truncations, 1540 mutations, 200 random byte strings, 350 edge cases)
