@@ -23,7 +23,7 @@ import Fmt
 let maxOutput = 16 * 1024
 
 /// Counts what is written and forwards it to the real output when `live`.
-struct Sink {
+struct Sink: ~Copyable {
     var length = 0
     let live: Bool
 

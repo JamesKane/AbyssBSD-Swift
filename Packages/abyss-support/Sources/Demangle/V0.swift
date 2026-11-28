@@ -258,7 +258,7 @@ private func isEscapedAbove(_ c: UInt32) -> Bool {
     return lo < escapedRangeCount && escapedRanges[2 * lo] <= c
 }
 
-struct Printer<O: TextOutput & ~Copyable>: ~Escapable {
+struct Printer<O: TextOutput & ~Copyable>: ~Copyable, ~Escapable {
     var p: Parser
     var sink: Sink
     /// Nonzero while parsing something that is not printed (impl paths,
