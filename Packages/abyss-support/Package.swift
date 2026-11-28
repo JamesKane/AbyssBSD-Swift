@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "Collections", targets: ["Collections"]),
         .library(name: "Crc", targets: ["Crc"]),
         .library(name: "Fmt", targets: ["Fmt"]),
+        .library(name: "Guid", targets: ["Guid"]),
     ],
     targets: [
         .target(name: "Addr", swiftSettings: lib),
@@ -29,5 +30,7 @@ let package = Package(
         .testTarget(name: "CrcTests", dependencies: ["Crc"]),
         .target(name: "Fmt", swiftSettings: lib),
         .testTarget(name: "FmtTests", dependencies: ["Fmt"], resources: [.copy("Fixtures")]),
+        .target(name: "Guid", dependencies: ["Fmt"], swiftSettings: lib),
+        .testTarget(name: "GuidTests", dependencies: ["Guid"]),
     ]
 )
