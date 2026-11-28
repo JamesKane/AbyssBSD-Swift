@@ -1,0 +1,86 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# AbyssBSD developer driver (the shape of Otorongo's tools/dev, ADR-0006).
+#
+#   tools/dev build   [package...]   build packages in dependency order (host)
+#   tools/dev test    [package...]   build and test them (host)
+#   tools/dev clean   [package...]   remove .build directories
+#   tools/dev check                  repository checks: SPDX headers, generated tables
+#   tools/dev embedded [module...]   Embedded builds of [lib] modules, every arch
+#   tools/dev ci                     everything above that a change must pass
+#   tools/dev abyss <args...>        run the build driver (abyss-devtools)
+#   tools/dev list                   print packages in dependency order
+#
+# Package names may be given with or without the "abyss-" prefix.
+# The toolchain is the one .swift-version pins, found through swiftly, or
+# $ABYSS_TOOLCHAIN (a toolchain root containing usr/bin/swift).
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ -n "${ABYSS_TOOLCHAIN:-}" ]; then
+    TC=$ABYSS_TOOLCHAIN
+else
+    TC=$(cd "$ROOT" && swiftly use --print-location)
+fi
+SWIFT="$TC/usr/bin/swift"
+export ABYSS_TOOLCHAIN="$TC"
+
+abyss() {
+    (cd "$ROOT/Packages/abyss-devtools" && "$SWIFT" build -q --product abyss) >&2
+    (cd "$ROOT" && "$ROOT/Packages/abyss-devtools/.build/debug/abyss" "$@")
+}
+
+# Dependency order, derived from docs/port/plan.json and the modules present
+# (`abyss order`), so adding a package needs no edit here.
+ORDER=$(abyss order)
+
+pkgs() {
+    if [ $# -eq 0 ]; then echo $ORDER; return; fi
+    out=""
+    for want in "$@"; do
+        case $want in abyss-*) ;; *) want=abyss-$want ;; esac
+        [ -d "$ROOT/Packages/$want" ] || { echo "dev: no package $want" >&2; exit 2; }
+        out="$out $want"
+    done
+    res=""; for p in $ORDER; do case " $out " in *" $p "*) res="$res $p" ;; esac; done
+    echo $res
+}
+
+run_each() {
+    verb=$1; shift
+    for p in $(pkgs "$@"); do
+        echo "==> $verb $p"
+        (cd "$ROOT/Packages/$p" && case $verb in
+            build) "$SWIFT" build ;;
+            test)  "$SWIFT" build && "$SWIFT" test ;;
+            clean) rm -rf .build ;;
+        esac) || { echo "dev: $verb failed in $p" >&2; exit 1; }
+    done
+}
+
+check() {
+    bad=0
+    for f in $(cd "$ROOT" && git ls-files --cached --others --exclude-standard \
+               '*.swift' '*.c' '*.h' '*.S' '*.sh' '*.js' 'tools/dev' 'tools/port-gate'); do
+        [ -f "$ROOT/$f" ] || continue
+        head -3 "$ROOT/$f" | grep -q 'SPDX-License-Identifier:' || { echo "missing SPDX header: $f"; bad=1; }
+    done
+    abyss tablegen --check || bad=1
+    abyss plan --check || bad=1
+    abyss packages --check || bad=1
+    abyss ledger --check || bad=1
+    [ $bad -eq 0 ] && echo "check: ok"
+    return $bad
+}
+
+case "${1:-}" in
+    build|test|clean) v=$1; shift; run_each "$v" "$@" ;;
+    check) check ;;
+    embedded) shift; abyss embedded "$@" ;;
+    abyss) shift; abyss "$@" ;;
+    ci) check && run_each test && abyss embedded && abyss selftest ;;
+    list) echo $ORDER | tr ' ' '\n' ;;
+    *) sed -n '4,17p' "$0"; exit 2 ;;
+esac

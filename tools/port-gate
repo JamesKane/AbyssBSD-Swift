@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Stop hook for port workers (.claude/agents/port-worker.md, docs/PORTING_SPEC.md §5).
+#
+# Claude Code runs it when a port worker tries to finish, with the hook's JSON on
+# stdin. If the worker's tree has a `.port-slice` marker ("<slice-id> <base-ref>"),
+# it runs `abyss slice-check` there, and on failure exits 2 with the report on
+# stderr, which keeps the worker going with the failures as its next instruction.
+# Without a marker it does nothing (the worker escalated, or this is not a port).
+#
+# This is the second gate, not the first: the integrator re-runs slice-check on the
+# merged tree, and only that run counts (PORTING_SPEC §8). Whether Claude Code fires
+# this hook for Workflow-spawned agents is not documented; it is a backstop.
+set -u
+
+input=$(cat)
+cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+[ -n "$cwd" ] || cwd=$(pwd)
+# Every invocation is logged, so a pilot run shows whether the hook fires for
+# Workflow-spawned agents at all, and with which cwd.
+if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+    mkdir -p "$CLAUDE_PROJECT_DIR/.build/port"
+    printf '%s %s %s\n' "$(date -u +%FT%TZ)" "$(printf '%s' "$input" | jq -r '.agent_type // "-"' 2>/dev/null)" "$cwd" \
+        >> "$CLAUDE_PROJECT_DIR/.build/port/gate.log"
+fi
+top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
+marker="$top/.port-slice"
+[ -f "$marker" ] || exit 0
+
+# Give up after five blocked stops in a row, so a slice that cannot pass ends as a
+# visible failure the integrator sees, not a loop.
+tries_file="$top/.port-slice.attempts"
+tries=$(cat "$tries_file" 2>/dev/null || echo 0)
+if [ "$tries" -ge 5 ]; then
+    echo "port-gate: giving up after $tries blocked stops; escalate the slice (PORTING_SPEC §5 step 6)" >&2
+    exit 0
+fi
+
+read -r slice base < "$marker"
+# An escalated slice may stop: escalating is a legitimate way to finish (spec §5 step 6).
+if grep -qs '^state: escalated' "$top"/docs/port/status/*.md 2>/dev/null &&
+   git -C "$top" diff --name-only "${base:-port/integration}...HEAD" -- docs/port/status/ 2>/dev/null |
+   while read -r f; do grep -q '^state: escalated' "$top/$f" && exit 0; done; then
+    exit 0
+fi
+if report=$(cd "$top" && tools/dev abyss slice-check "$slice" --base "${base:-port/integration}" 2>&1); then
+    rm -f "$tries_file"
+    exit 0
+fi
+echo $((tries + 1)) > "$tries_file"
+{
+    echo "port-gate: slice-check failed for $slice. Fix these before finishing, or escalate (PORTING_SPEC §5 step 6):"
+    printf '%s\n' "$report" | tail -n 80
+} >&2
+exit 2

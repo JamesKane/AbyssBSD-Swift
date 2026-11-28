@@ -1,0 +1,17 @@
+# SwiftPM and abyss build output
+.build/
+.swiftpm/
+Package.resolved
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# A port worker's slice marker (docs/PORTING_SPEC.md §5), read by tools/port-gate
+.port-slice
+.port-slice.attempts
+
+# Claude Code worktrees (port workers, the integration tree)
+.claude/worktrees/
