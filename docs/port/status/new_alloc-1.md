@@ -1,8 +1,9 @@
 ---
 slice: new/alloc#1
-state: review
+state: ported
 worker: port-worker
-cycles: 2
+reviewer: port-reviewer
+cycles: 3
 tests: 10 tests (model test from a fixed seed, drop counting, failure injection with positive and negative controls)
 ---
 
