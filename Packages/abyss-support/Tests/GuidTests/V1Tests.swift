@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Ported from AbyssBSD-Rust lib/guid (9a63d8e): v1.rs's #[test]s.
+import Foundation
 import Guid
 import Testing
 
@@ -102,8 +103,19 @@ private func gen(
 }
 
 // Not Rust #[test]s: vectors generated from the baseline (v1.rs at 9a63d8e) for the
-// generator's wrapping and slot-shuffling behaviour. Raw bytes are the little-endian
-// host's, so they are checked only there.
+// generator's wrapping and slot-shuffling behaviour; see Fixtures/README.md. Raw bytes
+// are the little-endian host's, so they are checked only there.
+
+private func vectors() throws -> [String: String] {
+    let url = try #require(
+        Bundle.module.url(forResource: "v1-vectors", withExtension: "tsv", subdirectory: "Fixtures"))
+    var out = [String: String]()
+    for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") {
+        let f = line.split(separator: "\t")
+        out[String(f[0])] = String(f[1])
+    }
+    return out
+}
 
 private func hex(_ u: Uuid) -> String {
     var s = ""
@@ -122,38 +134,39 @@ private func hex(_ u: Uuid) -> String {
 }
 
 #if _endian(little)
-@Test func baselineVectorsForEmptyBatchAndSequenceWrap() {
+@Test func baselineVectorsForEmptyBatchAndSequenceWrap() throws {
+    let v = try vectors()
     // An empty batch still makes the node and sequence and records time - 1.
     var g = V1.Generator()
     var none = [Uuid]()
     gen(&g, 100, { 0x1234_5678 }, &none)
     var one = make(1)
     gen(&g, 100, { 0x1234_5678 }, &one)
-    #expect(hex(one[0]) == "64000000000000109678795678567856")
+    #expect(hex(one[0]) == v["empty-batch-then-one"])
 
     // Time 0, empty: last.time wraps to the 60-bit maximum, so the next batch
     // takes the next sequence.
     var h = V1.Generator()
     gen(&h, 0, { 0x1234_5678 }, &none)
     gen(&h, 5, { 0x1234_5678 }, &one)
-    #expect(hex(one[0]) == "05000000000000109679795678567856")
+    #expect(hex(one[0]) == v["time0-empty-then-5"])
 
     // The 14-bit sequence wraps from 0x3fff to 0.
     var w = V1.Generator()
     gen(&w, 1000, { 0x3fff }, &one)
-    #expect(hex(one[0]) == "e803000000000010bfffff3fff3fff3f")
+    #expect(hex(one[0]) == v["seq-wrap-1"])
     gen(&w, 1000, { 0x3fff }, &one)
-    #expect(hex(one[0]) == "e8030000000000108000ff3fff3fff3f")
+    #expect(hex(one[0]) == v["seq-wrap-2"])
     gen(&w, 1000, { 0x3fff }, &one)
-    #expect(hex(one[0]) == "e8030000000000108001ff3fff3fff3f")
+    #expect(hex(one[0]) == v["seq-wrap-3"])
 
     // The 60-bit clock wraps across a batch.
     var c = V1.Generator()
     var three = make(3)
     gen(&c, (1 << 60) - 1, { 0x1234_5678 }, &three)
-    #expect(hex(three[0]) == "ffffffffffffff1f9678795678567856")
-    #expect(hex(three[1]) == "00000000000000109678795678567856")
-    #expect(hex(three[2]) == "01000000000000109678795678567856")
+    #expect(hex(three[0]) == v["clock-wrap-0"])
+    #expect(hex(three[1]) == v["clock-wrap-1"])
+    #expect(hex(three[2]) == v["clock-wrap-2"])
 }
 
 @Test func aMadeUpNodeMovesUpAndReturnsAsAddressesComeAndGo() throws {
@@ -161,20 +174,20 @@ private func hex(_ u: Uuid) -> String {
     var u = make(1)
     let r: () -> UInt32 = { 0x1234_5678 }
     gen(&g, 1000, r, &u)
-    #expect(hex(u[0]) == "e8030000000000109678795678567856")
+    #expect(hex(u[0]) == v["madeup-first"])
     for i in 1...3 { try g.etherAdd(mac(0x10, 0, 0, 0, 0, UInt8(i))) }
     // Slots: 1, 2, 3, then the made-up node; the first is the node, and a new one
     // restarts the sequence.
     gen(&g, 2000, r, &u)
-    #expect(hex(u[0]) == "d0070000000000109678100000000001")
+    #expect(hex(u[0]) == v["madeup-after-three-adds"])
     try g.etherDel(mac(0x10, 0, 0, 0, 0, 1))
     try g.etherDel(mac(0x10, 0, 0, 0, 0, 2))
     try g.etherDel(mac(0x10, 0, 0, 0, 0, 3))
     // The made-up node is back, with the same address.
     gen(&g, 3000, r, &u)
-    #expect(hex(u[0]) == "b80b0000000000109678795678567856")
+    #expect(hex(u[0]) == v["madeup-back-1"])
     gen(&g, 3000, r, &u)
-    #expect(hex(u[0]) == "b80b0000000000109679795678567856")
+    #expect(hex(u[0]) == v["madeup-back-2"])
 
     // With the made-up node in the last slot, the fourth address replaces it.
     var f = V1.Generator()

@@ -31,6 +31,6 @@ let package = Package(
         .target(name: "Fmt", swiftSettings: lib),
         .testTarget(name: "FmtTests", dependencies: ["Fmt"], resources: [.copy("Fixtures")]),
         .target(name: "Guid", dependencies: ["Fmt"], swiftSettings: lib),
-        .testTarget(name: "GuidTests", dependencies: ["Guid"]),
+        .testTarget(name: "GuidTests", dependencies: ["Guid"], resources: [.copy("Fixtures")]),
     ]
 )

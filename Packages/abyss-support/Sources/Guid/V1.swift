@@ -25,6 +25,7 @@
 //   carried over: the baseline has no consumer (kernel/src/uuid.rs holds and calls a
 //   Generator, nothing formats one). `EtherError`'s is a hand-written `DebugReportable`.
 // - `Generator` is `Sendable` (Rust's is auto `Send + Sync`), so a kernel global can hold it.
+// - `Generator` is `~Copyable`: Rust's has no `Clone`/`Copy`, and a copy would repeat UUIDs.
 // - Host byte order is little-endian on both targets; a big-endian build swaps.
 
 import Fmt
@@ -75,7 +76,7 @@ public enum V1 {
     }
 
     /// The generator's state.
-    public struct Generator: Sendable {
+    public struct Generator: ~Copyable, Sendable {
         var last: Last?
         var ether: InlineArray<4, Node>
 

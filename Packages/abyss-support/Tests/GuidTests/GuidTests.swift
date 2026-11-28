@@ -33,6 +33,32 @@ private func parseResult(_ s: String) -> Result<Guid, Guid.ParseError> {
     #expect(parseResult("G12A7328-F81F-11D2-BA4B-00A0C93EC93B") == .failure(.digit))
 }
 
+@Test func rejectsEachSeparatorAndNibble() {
+    let base = Array(esp.utf8)
+    func with(_ i: Int, _ c: Character) -> String {
+        var b = base
+        b[i] = c.asciiValue!
+        return String(decoding: b, as: UTF8.self)
+    }
+    for i in [8, 13, 18, 23] {
+        #expect(parseResult(with(i, "0")) == .failure(.separator))
+        #expect(parseResult(with(i, "_")) == .failure(.separator))
+    }
+    // Both nibbles of the first byte and the last, and the characters just outside each range.
+    for i in [0, 1, 35, 34, 9, 14, 24] {
+        for c in ["/", ":", "@", "G", "`", "g", "-", " "] as [Character] {
+            #expect(parseResult(with(i, c)) == .failure(.digit))
+        }
+        for c in ["0", "9", "a", "f", "A", "F"] as [Character] {
+            #expect((try? Guid.parse(with(i, c))) != nil)
+        }
+    }
+    // 35 characters plus one two-byte character is 36 bytes.
+    #expect(parseResult("é" + String(esp.dropFirst(2))) == .failure(.digit))
+    #expect(parseResult(String(esp.dropLast())) == .failure(.length))
+    #expect(parseResult(esp + "0") == .failure(.length))
+}
+
 @Test func v8SetsVersionAndVariant() {
     let g = Guid.v8(fromBytes: InlineArray<16, UInt8>(repeating: 0xff))
     let s = Array(g.reportedText.utf8)
