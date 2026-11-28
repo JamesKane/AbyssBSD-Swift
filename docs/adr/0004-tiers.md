@@ -23,8 +23,12 @@ Every module belongs to one tier, named in its package manifest's comment and in
 | **user** | daemons and tools on the installed system: `darwinrun`, `installd`, the installer app | full Swift on FreeBSD, Foundation | — |
 | **host** | build tools, generators, tests | full Swift, Foundation, swift-testing | — |
 
-Ownership idioms for kernel and lib follow the idioms guide: `Drop` → `deinit` on `~Copyable`;
-`Arc` → intrusive counts; `SpinLock<T>` → a lock guarding no value, closure-scoped `withLock`
+Ownership idioms for kernel and lib follow the idioms guide: `Drop` → `deinit` on `~Copyable`,
+except a `Drop` that writes `self` (zeroing), which becomes an owner-called
+`mutating func zeroize()`. A 6.4 `deinit` runs on a moved copy and cannot write `self`
+(`tools/probes/deinit-zeroize.swift`). Its stores go through `Crypto.wipe`, the one sanctioned use
+of `@_optimize(none)`. `Arc<[T]>` of plain data → `Shared.SharedArray` (ADR-0009); other
+`Arc` → intrusive counts; `try_reserve` → `Alloc.TryArray` (ADR-0009); `SpinLock<T>` → a lock guarding no value, closure-scoped `withLock`
 (6.4 has no interior mutability); `fetch_add` → `wrappingAdd`, never `add`; context tokens
 (`Sleepable`, `IrqCx`) → zero-sized `~Copyable` tokens passed `borrowing`; `format_args!` →
 `report(_:to: some TextOutput)`; `Result<_, Errno>` → `throws(Errno)`; and an explicit keep-alive
