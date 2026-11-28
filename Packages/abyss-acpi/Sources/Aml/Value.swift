@@ -70,18 +70,27 @@ public enum IntWidth: Sendable, Equatable, BitwiseCopyable {
 /// one cell. `UniqueBox` is not used: a `~Copyable` enum that reaches itself through `UniqueBox`
 /// (`Location`, `Value`) sends Swift 6.4.0's Embedded compile into unbounded growth
 /// (`MandatoryPerformanceOptimizations`, over 8 GB; tools/probes/README.md, shared-array section).
-/// `Box::new` aborts on allocation failure, so `init` traps.
-struct Boxed<T: ~Copyable>: ~Copyable {
-    private var cell: TryArray<T>
+/// `Box::new` aborts on allocation failure, so `init` traps. `init` delegates to a static factory:
+/// a `fatalError` path inside an `init` that has built `self` makes 6.4.0 Embedded IRGen assert
+/// (`hasValidSignatureForEmbedded`) on `TryArray<Location>`'s deinit.
+typealias Boxed<T: ~Copyable> = TryArray<T>
 
-    init(_ value: consuming T) {
-        cell = TryArray()
-        do { try cell.reserveExact(1) } catch { fatalError("Boxed: out of memory") }
-        cell.append(value)
+extension TryArray where Element: ~Copyable {
+    /// `Box::new`.
+    init(_ value: consuming Element) {
+        self = Self.boxing(value)
     }
 
-    var value: T {
-        _read { yield cell.span[0] }
+    private static func boxing(_ value: consuming Element) -> Self {
+        var cell = TryArray<Element>()
+        do { try cell.reserveExact(1) } catch { fatalError("Box: out of memory") }
+        cell.append(value)
+        return cell
+    }
+
+    /// `*box`.
+    var value: Element {
+        _read { yield span[0] }
     }
 }
 

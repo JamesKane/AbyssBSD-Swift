@@ -47,9 +47,9 @@
 // - Vec/String/Box/Arc have no ARC-free Swift form that is also `Clone`, so `Value`,
 //   `NameString`, `AmlPath` and `Reference` are `~Copyable` with an explicit `clone()` where
 //   Rust's `.clone()` is used (docs/PORTING_SPEC.md §4.3-4.4); see each file's header.
-// - `UniqueArray` has no fallible growth in Swift 6.4, so an allocation failure traps where
-//   Rust's `try_reserve` mapped to `Error::NoMemory`. The `NoMemory` that comes from a count
-//   that does not fit `u32` (`Namespace.add`) is kept.
+// - Rust's `try_reserve` -> `Error::NoMemory` in `Namespace.add` is `Alloc.TryArray.reserve` (a
+//   `Vec` that is ever try_reserved is a `TryArray`, ALLOC.md §3). The other `Vec`s are
+//   `UniqueArray`s, whose growth traps; the `NoMemory` from a count that does not fit `u32` is kept.
 
 import Fmt
 
