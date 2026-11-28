@@ -2,7 +2,7 @@
 slice: lib/aml#1
 state: review
 worker: port-worker
-cycles: 2
+cycles: 3
 tests: 0 of 0 Rust tests ported (the slice's files hold no #[test]; the crate's tests live in src/tests/ and belong to later slices)
 ---
 
@@ -43,3 +43,6 @@ escapes; tests pin `Undefined("\\FOO")` and `InvalidValue("field update rule")`)
 assert their row counts (16, 10, 11). `Host` is `~Copyable`. `Namespace.add` restores Rust's
 order (slot first, then the children reserve); a failed children reserve leaves a stray slot as in
 Rust, and the old "changes nothing" deviation is gone.
+
+Round 3 (cycles 3): pinned the slots-reserve NoMemory (n == 1, next index 4), listed the dropped
+derived Debug impls in Name/Value/Host headers, and added the escape expectation for ErrorText.
