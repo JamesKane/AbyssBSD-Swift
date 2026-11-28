@@ -1,7 +1,8 @@
 ---
 slice: lib/crypto#1
-state: review
+state: ported
 worker: port-worker
+reviewer: port-reviewer
 cycles: 2
 tests: 0 of 0 Rust tests ported (the crate's 14 are in lib/crypto#2)
 ---
