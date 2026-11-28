@@ -1,8 +1,9 @@
 ---
 slice: lib/acpi-tables#1
-state: review
+state: ported
+reviewer: port-reviewer
 worker: port-worker
-cycles: 1
+cycles: 2
 tests: 0 of 0 Rust tests ported (the slice has none; 18 new Swift tests cover its code)
 ---
 
