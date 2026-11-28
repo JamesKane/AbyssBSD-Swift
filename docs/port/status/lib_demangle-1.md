@@ -1,8 +1,9 @@
 ---
 slice: lib/demangle#1
-state: review
+state: ported
+reviewer: port-reviewer
 worker: port-worker
-cycles: 2
+cycles: 3
 tests: 19 of 19 Rust tests ported (18 carried over, writer_errors_propagate has no Swift form: see below)
 ---
 
