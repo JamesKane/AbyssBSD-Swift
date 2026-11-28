@@ -94,7 +94,8 @@ Growth policy:
   - **Host:** the same header resolves to libc.
 - **Alignment.** Pass `max(MemoryLayout<Element>.alignment, MemoryLayout<UnsafeRawPointer>.size)`,
   since `posix_memalign` needs a power of two that is at least `sizeof(void *)`.
-- **Failure injection.** A host-only, non-atomic counter. Tests run serially (`.serialized`).
+- **Failure injection.** A host-only budget kept per thread (a `pthread` key), so a test that
+  injects failures does not fail the allocations of suites running in parallel with it.
 - **`Deque`.** Re-base its ring buffer from `UniqueArray<Element?>` onto `TryArray<Element?>` and add
   `reserve(_:) throws(AllocError)`. Its existing API and tests must not change, and Collections
   keeps zero `unsafe`.

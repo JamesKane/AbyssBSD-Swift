@@ -181,14 +181,16 @@ The independent review (cycle 1, 2026-11-28) changed the following from §2:
 | `iter()`, `.rev()` | `forEach(reversed:) { e in …; return true }` |
 | `retain` / `retain_mut` | `removeAll { e in !f(e) }`, front to back, in place, with no allocation |
 | `with_capacity`, `reserve(n)` | `Deque(capacity:)`, `reserveCapacity(count + n)`: the argument is a **total**, not Rust's additional. Only a push that grows allocates |
+| `try_reserve(n)` | `try reserve(n)`: additional, as Rust's; throws `AllocError.noMemory` and leaves the deque unchanged |
 
-- `Deque` is a ring buffer over `UniqueArray<Element?>`, not the two stacks of §2.3: the two
+- `Deque` is a ring buffer over `Alloc.TryArray<Element?>`, not the two stacks of §2.3: the two
   stacks allocated during refills, which kernel code popping under a lock must never do. The
   `QueuePops.swift` Embedded client proves pops, peeks and `removeAll(where:)` allocate nothing on
   both arches.
-- §2.4's `reserve(_:) throws(AllocError)` was not built here: 6.4's `UniqueArray` has no
-  fallible growth to build it on. It comes with `new/alloc` (ADR-0009, docs/design/ALLOC.md):
-  `Alloc.TryArray` owns its storage, and `Deque` is re-based on it.
+- §2.4's `reserve(_:) throws(AllocError)` was not built with the first version: 6.4's
+  `UniqueArray` has no fallible growth to build it on. Since `new/alloc` (ADR-0009,
+  docs/design/ALLOC.md), `Deque` is re-based on `Alloc.TryArray` and has it, with the failure
+  tests of ALLOC.md §5.
 
 ### 6.4 compiler hazards found while building (porters: avoid these shapes)
 

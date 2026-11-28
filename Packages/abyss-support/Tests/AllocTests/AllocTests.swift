@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // New: tests for Alloc (docs/design/ALLOC.md §5): model tests against Swift's Array from a
-// fixed seed, drop counting for ~Copyable values, and failure injection. One serialized suite:
-// `Heap.failAfter` is a global, so no other test may allocate through Heap while it is set.
+// fixed seed, drop counting for ~Copyable values, and failure injection. One serialized suite;
+// `Heap.failAfter` is per thread, so suites running in parallel are not affected by it.
 import Alloc
 import Testing
 

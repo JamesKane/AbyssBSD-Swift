@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// New: tests for Shared (docs/design/SHARED.md §5). One serialized suite: the live counter and
-// `Heap.failAfter` are globals. `.serialized` orders tests only within this suite: swift-testing
-// may run it in parallel with AllocTests, which also drives `Heap.failAfter`, so cross-suite
-// exclusion is NOT enforced here (it would need support in `Alloc`; see the status file).
+// New: tests for Shared (docs/design/SHARED.md §5). One serialized suite: the live counter is a
+// global. `Heap.failAfter` is per thread, so AllocTests running in parallel cannot fail this
+// suite's allocations.
 import Alloc
 import Foundation
 import Shared

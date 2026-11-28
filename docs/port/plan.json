@@ -952,7 +952,7 @@
 
     ],
     "new/collections" : [
-
+      "new/alloc"
     ],
     "new/fmt" : [
 
@@ -2631,7 +2631,7 @@
     {
       "crate" : "new/collections",
       "crates" : [
-
+        "new/alloc"
       ],
       "deps" : [
 

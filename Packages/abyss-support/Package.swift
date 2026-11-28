@@ -30,7 +30,7 @@ let package = Package(
         .testTarget(name: "AddrTests", dependencies: ["Addr"]),
         .target(name: "Alloc", swiftSettings: lib),
         .testTarget(name: "AllocTests", dependencies: ["Alloc"]),
-        .target(name: "Collections", swiftSettings: lib),
+        .target(name: "Collections", dependencies: ["Alloc"], swiftSettings: lib),
         .testTarget(name: "CollectionsTests", dependencies: ["Collections"]),
         .target(name: "Crc", swiftSettings: lib),
         .testTarget(name: "CrcTests", dependencies: ["Crc"]),

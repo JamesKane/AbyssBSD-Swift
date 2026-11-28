@@ -11,6 +11,14 @@
 // convention passes in the same registers as C's on amd64 and arm64 (checked under the
 // driver's Embedded flags). The host build uses the same two declarations.
 
+#if !hasFeature(Embedded)
+#if canImport(Glibc)
+import Glibc  // pthread keys, for the host-only failure injection
+#elseif canImport(Darwin)
+import Darwin
+#endif
+#endif
+
 @_silgen_name("posix_memalign")
 private func c_posix_memalign(
     _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>, _ alignment: Int, _ size: Int
@@ -26,14 +34,34 @@ public enum AllocError: Error, Equatable {
 @safe
 public enum Heap {
     #if !hasFeature(Embedded)
-    // SAFETY: host only and non-atomic; tests that inject failures run serially
-    // (.serialized), so nothing races on the counter.
-    nonisolated(unsafe) private static var budget: Int? = nil
+    /// The failure budget, per thread: n + 1 stored as the slot's bit pattern, 0 for none.
+    /// Per thread because swift-testing runs suites in parallel in one process, and a
+    /// process-wide budget set by one suite would fail another suite's allocations.
+    private static let budgetKey: pthread_key_t = {
+        var k = pthread_key_t()
+        // SAFETY: `k` is a valid local; no destructor, the slot holds no pointer.
+        let rc = unsafe pthread_key_create(&k, nil)
+        precondition(rc == 0, "Heap: pthread_key_create failed")
+        return k
+    }()
 
-    /// Tests: fail the allocation after `n` more succeed (nil = never). Host only.
+    /// Tests: fail this thread's allocations after `n` more succeed (nil = never). Host only.
+    /// Other threads are not affected, so a test that injects failures needs no exclusion
+    /// from tests running in parallel.
     public static func failAfter(_ n: Int?) {
-        // SAFETY: tests run serially (.serialized), so nothing races on the counter.
-        unsafe budget = n
+        let v = n.map { max($0, 0) + 1 } ?? 0
+        // SAFETY: the slot holds an integer bit pattern that is never dereferenced.
+        _ = unsafe pthread_setspecific(budgetKey, UnsafeRawPointer(bitPattern: v))
+    }
+
+    /// Consumes one allocation from this thread's budget; false if the allocation must fail.
+    private static func spendBudget() -> Bool {
+        // SAFETY: as failAfter: the slot is read as an integer, never dereferenced.
+        let v = Int(bitPattern: unsafe pthread_getspecific(budgetKey))
+        if v == 0 { return true }
+        if v == 1 { return false }
+        failAfter(v - 2)
+        return true
     }
     #endif
 
@@ -46,11 +74,7 @@ public enum Heap {
         // A bad request is a failure, not a trap.
         if byteCount <= 0 || alignment <= 0 || alignment & (alignment - 1) != 0 { return nil }
         #if !hasFeature(Embedded)
-        // SAFETY: as failAfter: a host-only counter that serial tests own.
-        if let n = unsafe budget {
-            if n == 0 { return nil }
-            unsafe budget = n - 1
-        }
+        if !spendBudget() { return nil }
         #endif
         let align = max(alignment, MemoryLayout<Int>.size)
         var out: UnsafeMutableRawPointer? = nil

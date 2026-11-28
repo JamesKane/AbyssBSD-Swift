@@ -385,6 +385,6 @@ let newWork: [NewWork] = [
             "6.4.0's UniqueArray cannot fail, and Embedded's weak swift_slowAlloc dereferences null when posix_memalign fails (tools/probes/alloc-failure/). 44 try_reserve sites in the baseline.",
         ],
         neededBy: { s, text in
-            embeddedBuilt(s.target.tier) && (text.contains("try_reserve") || s.crate == "new/shared")
+            embeddedBuilt(s.target.tier) && (text.contains("try_reserve") || ["new/shared", "new/collections"].contains(s.crate))
         }),
 ]

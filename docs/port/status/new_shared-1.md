@@ -43,7 +43,7 @@ test is renamed `maxAlignmentElementsAreAligned`.
 Reviewer notes: (a) `Heap.failAfter` is a process global also driven by AllocTests, and
 `.serialized` does not order suites against each other. Not fixable inside this slice (needs
 cross-suite exclusion in `Alloc`'s tests or a lock in `Heap`); the comment now says so; route to
-the main session. (b) `~/Projects/OS/rust-to-swift-idioms/repro/RESULTS.md` line 15 (`p_attr`)
+the main session. Resolved by the main session in design/deque-reserve: the budget is now per thread. (b) `~/Projects/OS/rust-to-swift-idioms/repro/RESULTS.md` line 15 (`p_attr`)
 says `@_alignment(64)` compiles; on host 6.4.0 here it is rejected: "cannot increase alignment
 above maximum alignment of 16". That file is outside this repo, so the conflict is noted here
 for the owner rather than edited.

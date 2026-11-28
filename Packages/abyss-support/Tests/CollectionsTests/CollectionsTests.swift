@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // New: tests for Collections (docs/design/COLLECTIONS.md §3): model tests against Swift's
-// own collections from a fixed seed, and drop counting for ~Copyable values.
+// own collections from a fixed seed, and drop counting for ~Copyable values. The Deque.reserve
+// failure tests (ALLOC.md §5) use Heap.failAfter, which is per thread, so they need no
+// exclusion from the other suites.
+import Alloc
 import Collections
 import Testing
 
@@ -186,6 +189,74 @@ func contents(_ m: borrowing OrderedMap<UInt64, Tracked>) -> [(UInt64, UInt64)] 
         #expect(tally.live == all.count)
     }
     #expect(tally.live == 0)
+}
+
+func ids(_ d: borrowing Deque<Tracked>) -> [UInt64] {
+    var out: [UInt64] = []
+    d.forEach { out.append($0.id); return true }
+    return out
+}
+
+/// A wrapped deque (head not at slot 0), so a failed growth must keep the ring intact.
+func wrappedDeque(_ tally: Tally) -> Deque<Tracked> {
+    var d = Deque<Tracked>(capacity: 8)
+    for i in 0..<8 { d.append(Tracked(UInt64(i), tally)) }
+    for _ in 0..<3 { _ = d.popFirst() }
+    for i in 8..<11 { d.append(Tracked(UInt64(i), tally)) }
+    return d
+}
+
+@Test func dequeFailedReserveChangesNothing() {
+    let tally = Tally()
+    do {
+        var d = wrappedDeque(tally)
+        let cap = d.capacity
+        let before = ids(d)
+        #expect(d.count == cap)
+        Heap.failAfter(0)
+        defer { Heap.failAfter(nil) }
+        #expect(throws: AllocError.noMemory) { try d.reserve(1) }
+        #expect(throws: AllocError.noMemory) { try d.reserve(Int.max) }
+        #expect(d.count == 8 && d.capacity == cap)
+        #expect(ids(d) == before)
+        #expect(tally.live == 8)
+        Heap.failAfter(nil)
+        // Still a working ring after the failures.
+        d.prepend(Tracked(100, tally))
+        #expect(ids(d) == [100] + before)
+        #expect(id(d.popLast()) == before.last)
+    }
+    #expect(tally.live == 0)
+}
+
+@Test func dequeReserveThenPushNeverAllocates() throws {
+    let tally = Tally()
+    do {
+        var d = wrappedDeque(tally)
+        try d.reserve(10)
+        #expect(d.capacity >= 18)
+        let before = ids(d)
+        Heap.failAfter(0)
+        defer { Heap.failAfter(nil) }
+        for i in 0..<5 { d.append(Tracked(UInt64(200 + i), tally)) }
+        for i in 0..<5 { d.prepend(Tracked(UInt64(300 + i), tally)) }
+        #expect(d.count == 18)
+        #expect(ids(d) == (0..<5).reversed().map { UInt64(300 + $0) } + before + (0..<5).map { UInt64(200 + $0) })
+        try d.reserve(0)  // within capacity: no allocation
+        #expect(tally.live == 18)
+    }
+    #expect(tally.live == 0)
+}
+
+@Test func dequeReserveIsNeededToPushWhenFull() {
+    // The negative control: full, with no reserve, the push would allocate, so reserve throws.
+    var d = Deque<Int>()
+    for i in 0..<4 { d.append(i) }
+    #expect(d.count == d.capacity)
+    Heap.failAfter(0)
+    defer { Heap.failAfter(nil) }
+    #expect(throws: AllocError.noMemory) { try d.reserve(1) }
+    #expect(d.capacity == 4)
 }
 
 /// Not a test of correctness: the numbers COLLECTIONS.md §4 asks for, to decide when a

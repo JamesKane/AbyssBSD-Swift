@@ -25,9 +25,9 @@ Deviations from the design:
 - No zero-sized-element path: Swift's stride is never 0 (`Void` has stride 1), so `TryArray<Void>` allocates like any other and can fail; ALLOC.md asks for nothing more.
 - `TryArray.init(capacity:)` is exact (`Vec::try_with_capacity`).
 
-Out of scope, a follow-up for the main session: the `Deque` re-base onto `TryArray` and
-`Deque.reserve(_:) throws(AllocError)` (ALLOC.md §4, last bullets) and its failure tests, which
-touch `Collections`. 
+Out of scope, done afterwards by the main session (design/deque-reserve): the `Deque` re-base
+onto `TryArray` and `Deque.reserve(_:) throws(AllocError)` (ALLOC.md §4, last bullets) and its
+failure tests, which touch `Collections`. The same change made `Heap.failAfter` per thread. 
 
 Unsafe count: 28 code lines with the `unsafe` keyword, 29 occurrences (budget 30), each with a
 `// SAFETY:` comment (`Heap.swift` 7, including `nonisolated(unsafe)`; `TryArray.swift` 21; most sit in
