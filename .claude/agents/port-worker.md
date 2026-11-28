@@ -26,8 +26,9 @@ The `Crc` and `Addr` modules in `Packages/abyss-support` show the conventions ap
   (§4.1–4.2). Say what you decided in the status file when it isn't obvious.
 - Bring every Rust `#[test]` along with its values. Never weaken a test to make it pass.
 - When you think you're done, commit, then run
-  `tools/dev abyss slice-check <id> --base port/integration` and fix what it reports. A stop
-  hook runs the same check, and won't let you finish while it fails.
+  `tools/dev abyss slice-check <id> --base port/integration` and fix what it reports. Nothing
+  else will catch it before review: the stop hook below does not fire for workflow-spawned
+  agents (observed in the lib/guid pilot), and the integrator's gate comes after.
 - If the slice can't be done within the rules, escalate (§5 step 6) instead of bending them.
 
 Your final message is data for the workflow, not prose for a person. Return what the prompt's

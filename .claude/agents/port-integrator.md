@@ -20,7 +20,9 @@ code: if anything fails, you put `port/integration` back where it was and report
    Copy the slice-check JSON into your answer exactly as printed. Don't summarise it.
 5. If either one fails, run `git reset --hard $PRE`, and report `ok: false` with the tail of
    the output.
-6. If both pass, report `merged: true`, `ok: true`, and the new head.
+6. If both pass, remove the merged unit's worktree and branch (they are in `port/integration`
+   now): `git worktree remove <its path>` and `git branch -d <branch>`. `-d` refuses an unmerged
+   branch, so it is safe. Then report `merged: true`, `ok: true`, and the new head.
 
 Never push. Never touch any branch other than `port/integration`. Your final message is data
 for the workflow. Return what the prompt's schema asks for.

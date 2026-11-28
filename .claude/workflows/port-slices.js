@@ -150,8 +150,8 @@ Return the same fields as before (id "${unit.id}", worktree ${w.worktree}).`
 
 const integratePrompt = (unit, w, cycles) => `Integrate ${unit.members.length > 1 ? 'the chain' : 'slice'} ${unit.id}
 (slices: ${unit.members.join(', ')}; docs/PORTING_SPEC.md §8) in the integration worktree ${INTEG} (branch ${BRANCH};
-never use ${ROOT}'s own checkout). The branch is ${w.branch} at ${w.head}; it was approved after ${cycles} review
-cycle(s). Follow your instructions' steps 1-6 exactly, with unit id ${unit.id}, and return the slice-check JSON verbatim.`
+never use ${ROOT}'s own checkout). The branch is ${w.branch} at ${w.head}, in the worker worktree ${w.worktree}
+(remove it in step 6 after a passing merge); it was approved after ${cycles} review cycle(s). Follow your instructions' steps 1-6 exactly, with unit id ${unit.id}, and return the slice-check JSON verbatim.`
 
 const recordPrompt = (unit, why, branch) => `In the integration worktree ${INTEG} (branch ${BRANCH}), record that
 ${unit.members.join(', ')} ${unit.members.length > 1 ? 'are' : 'is'} escalated to a person: for each slice write

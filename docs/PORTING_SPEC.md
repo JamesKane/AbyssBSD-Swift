@@ -109,7 +109,7 @@ the docs, except its own status file.
 | flag constants | `static let` on a `struct` with `rawValue` and `|`/`&` operators. **Never `OptionSet`** in Embedded tiers |
 | `trait` | `protocol`. Generic use (`some P`, `<T: P>`) in Embedded tiers; `any P` only in host and user code |
 | `&dyn Trait`, `Box<dyn Trait>` | a generic parameter, or a closed `enum` when the set of conformers is fixed; host code may use `any P` |
-| `impl Display` / `Debug` (hand-written or derived) | conform to `Reportable` and write `report(to:)` by hand (an enum: a `switch` over its case names; docs/design/FMT.md). Host tests compare `reportedText` |
+| `impl Display` / `Debug` (hand-written or derived) | conform to `Reportable` and write `report(to:)` by hand (an enum: a `switch` over its case names; docs/design/FMT.md). Host tests compare `reportedText` | **Only for types something prints**: a type Rust derives `Debug` for but never formats needs no report. List it under deviations, and reviewers don't ask for one
 | `format!`, `write!(f, …)`, `kprintln!(…)` | interpolation into a `Message` with typed formats: `kprintln("x \(a) at \(b, .prefixedHex(pad: 18))")`, or `out.write(…)` on a `TextOutput`. Specifiers map one to one (docs/design/FMT.md §2.2). ABI-visible text (sysctl strings, names, lines tools parse) writes straight to its destination, never through a truncating `Message`, and must match Rust byte for byte |
 | `macro_rules!` | protocol extensions, generic helpers, or generated code; never copy-pasted expansions without saying so |
 | `#[repr(C)]` shared with asm, firmware or FreeBSD | a C header with `static_assert`s (ADR-0003). Blocked until the exemplar |
@@ -129,6 +129,7 @@ the docs, except its own status file.
 | `HashMap` (17 uses, all outside lib) | decided with the kernel split | `Dictionary` |
 | `Arc<T>` | an intrusive atomic count in the record, decided with the kernel split ADR | a class |
 | `impl Drop` | `deinit` on a `~Copyable` struct; `consuming` plus `discard self` to opt out | same |
+| no `Clone`/`Copy` derive or impl on a Rust type | `~Copyable` (move-only, as in Rust): a Swift struct is implicitly copyable, so suppress it. A Rust type that is `Clone` but not `Copy` and is cheap to copy may stay copyable; say so under deviations | |
 | iterator chains | index loops in kernel and loader code; chains are fine in lib code if they compile for Embedded without allocating, and in host code | anything |
 | `try_reserve` → `ENOMEM` | fallible growth that throws; never trap on allocation in kernel code | |
 
@@ -185,7 +186,10 @@ Test every owner type with a drop counter, as Collections' tests do.
   scratch Cargo program outside the repository that depends on the crate at
   `.build/rust-baseline/9a63d8e/<crate>` and prints inputs and outputs. Commit only the vectors,
   under `Tests/<Module>Tests/Fixtures/`, with a README saying how they were made. Never commit
-  Rust.
+  Rust. **The README carries the generator's full source** and says the worker ran it.
+  Vectors written by hand, or copied from earlier output, are not golden vectors. The reviewer
+  may re-run the generator (Cargo is installed), and a vector that doesn't reproduce is a
+  blocking defect.
 - Tests run in well under a second each. No stress or timing tests on the host.
 
 ### 4.9 Forbidden
@@ -314,5 +318,6 @@ review cycles**; after that the slice is escalated to a person.
   until a person clears the status file. An agent that dies is *not* recorded: the unit is
   offered again on the next run.
 - A slice's own report that it passed is never taken as the gate. Only a run on the merged tree
-  counts.
+  counts. (The worker's stop hook, `tools/port-gate`, does not fire for workflow-spawned agents:
+  the lib/guid pilot left no `gate.log`. It still works for an agent started directly.)
 - Nothing is pushed. `main` moves only when a person merges `port/integration`.
