@@ -429,3 +429,31 @@ extension Host {
         nil
     }
 }
+
+// Rust's derived `Debug`: the case names, `Oem(128)`, `Reserved(11)`.
+extension RegionSpace: Reportable {
+    public func report(to out: inout some TextOutput & ~Copyable) {
+        switch self {
+        case .systemMemory: out.write("SystemMemory")
+        case .systemIo: out.write("SystemIo")
+        case .pciConfig: out.write("PciConfig")
+        case .embeddedControl: out.write("EmbeddedControl")
+        case .smBus: out.write("SmBus")
+        case .systemCmos: out.write("SystemCmos")
+        case .pciBarTarget: out.write("PciBarTarget")
+        case .ipmi: out.write("Ipmi")
+        case .generalPurposeIo: out.write("GeneralPurposeIo")
+        case .genericSerialBus: out.write("GenericSerialBus")
+        case .pcc: out.write("Pcc")
+        case .functionalFixedHw: out.write("FunctionalFixedHw")
+        case .oem(let v):
+            out.write("Oem(")
+            out.write(v)
+            out.write(")")
+        case .reserved(let v):
+            out.write("Reserved(")
+            out.write(v)
+            out.write(")")
+        }
+    }
+}

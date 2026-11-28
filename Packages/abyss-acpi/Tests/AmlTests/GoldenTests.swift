@@ -83,6 +83,7 @@ private func pathParseText(_ b: [UInt8]) -> String {
     }
 }
 
+extension AmlSuite {
 @Test func goldenNameSegFromAml() throws {
     let r = try rows("seg_aml")
     #expect(r.count == 12)
@@ -181,4 +182,5 @@ private func makeValue(_ key: Substring) -> Value {
     t[4] = 40
     Asm.fixChecksum(&t)
     #expect(hex(t) == (try rows("checksum"))[0].output)
+}
 }

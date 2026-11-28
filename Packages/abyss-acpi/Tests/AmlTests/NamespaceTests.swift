@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Ported from AbyssBSD-Rust lib/aml (9a63d8e): lib/aml#1 has no #[test]s of its own; these
 // pin the behaviour of the namespace and host types (cases derived from the Rust source).
+import Alloc
 import Fmt
+import Shared
 import Testing
 
 @testable import Aml
@@ -26,6 +28,15 @@ private func ids(_ a: borrowing UniqueArray<NodeId>) -> [NodeId] {
         i += 1
     }
     return out
+}
+
+extension AmlSuite {
+@Test func regionSpaceReportsItsCaseName() {
+    #expect(RegionSpace.systemMemory.reportedText == "SystemMemory")
+    #expect(RegionSpace.pciBarTarget.reportedText == "PciBarTarget")
+    #expect(RegionSpace.functionalFixedHw.reportedText == "FunctionalFixedHw")
+    #expect(RegionSpace.oem(0x80).reportedText == "Oem(128)")
+    #expect(RegionSpace.reserved(11).reportedText == "Reserved(11)")
 }
 
 @Test func rootIsLiveAndCannotBeRemoved() {
@@ -151,8 +162,8 @@ private func ids(_ a: borrowing UniqueArray<NodeId>) -> [NodeId] {
 }
 
 @Test func objectMetadata() {
-    let method = Method(data: BlobId(index: 0), start: 0, end: 4, args: 3, serialized: false, syncLevel: 0)
-    #expect(Object.method(method).methodArgs == 3)
+    let method = Method(data: SharedBytes(copying: [1, 2, 3, 4].span), start: 0, end: 4, args: 3, serialized: false, syncLevel: 0)
+    #expect(Object.method(method.clone()).methodArgs == 3)
     #expect(Object.native(.osi, 1).methodArgs == 1)
     #expect(Object.external(8, 2).methodArgs == 2)
     #expect(Object.external(6, 2).methodArgs == nil)
@@ -168,15 +179,54 @@ private func ids(_ a: borrowing UniqueArray<NodeId>) -> [NodeId] {
     #expect(Object.name(.integer(5)).clone().objectType == .integer)
 }
 
-@Test func blobsAreStoredBackToBack() throws {
+@Test func aTableBlobIsFreedWithItsLastNode() throws {
+    let base = SharedDebug.live
     var ns = Namespace()
-    let a = try ns.addBlob([1, 2, 3].span)
-    let e = try ns.addBlob([UInt8]().span)
-    let c = try ns.addBlob([9, 8].span)
-    #expect(ns.blob(a).count == 3 && ns.blob(a)[2] == 3)
-    #expect(ns.blob(e).count == 0)
-    #expect(ns.blob(c).count == 2 && ns.blob(c)[0] == 9)
-    #expect(ns.blob(BlobId(index: 40)).count == 0)
+    let bytes = SharedBytes(copying: [1, 2, 3, 4].span)
+    #expect(SharedDebug.live == base + 1)
+    let a = try ns.add(Namespace.root, seg("MTHA"),
+        .method(Method(data: bytes.clone(), start: 0, end: 4, args: 0, serialized: false, syncLevel: 0)))
+    let b = try ns.add(Namespace.root, seg("MTHB"),
+        .method(Method(data: bytes.clone(), start: 0, end: 4, args: 1, serialized: false, syncLevel: 0)))
+    let f = try ns.add(Namespace.root, seg("FLDA"), .field(FieldUnit(
+        kind: .region(a), bitOffset: 0, bitLen: 8, access: .byte, attrib: 0, accessLen: 0, lock: false,
+        update: .preserve, connection: bytes.clone())))
+    // The three nodes and `bytes` share one allocation.
+    #expect(SharedDebug.live == base + 1)
+    // A clone of an object is another handle on the same bytes.
+    let copy = ns.withObject(a) { $0.clone() }!
+    #expect(SharedDebug.live == base + 1)
+    ns.remove(a)
+    ns.remove(f)
+    ns.remove(b)
+    #expect(SharedDebug.live == base + 1)  // `bytes` and `copy` still hold it
+    _ = consume copy
+    #expect(SharedDebug.live == base + 1)
+    _ = consume bytes
+    #expect(SharedDebug.live == base)  // the last handle went with the last node
+}
+
+@Test func addThrowsNoMemoryAndChangesNothing() throws {
+    var ns = Namespace()
+    defer { Heap.failAfter(nil) }
+    // The root has no children yet, so the first add must allocate for them.
+    Heap.failAfter(0)
+    #expect(throws: AmlError.noMemory) { try ns.add(Namespace.root, seg("AAAA"), .scope) }
+    Heap.failAfter(nil)
+    #expect(ns.count == 1 && ns.childCount(Namespace.root) == 0)
+    #expect(ns.child(Namespace.root, seg("AAAA")) == nil)
+    // Fill the slots' capacity (the root and three more), then the slot array must grow.
+    let a = try ns.add(Namespace.root, seg("AAAA"), .scope)
+    _ = try ns.add(Namespace.root, seg("BBBB"), .scope)
+    _ = try ns.add(Namespace.root, seg("CCCC"), .scope)
+    Heap.failAfter(0)
+    #expect(throws: AmlError.noMemory) { try ns.add(Namespace.root, seg("DDDD"), .scope) }
+    Heap.failAfter(nil)
+    #expect(ns.count == 4 && ns.childCount(Namespace.root) == 3)
+    #expect(ns.child(Namespace.root, seg("DDDD")) == nil && ns.child(Namespace.root, at: 0) == a)
+    // The same add succeeds once memory is back (negative control).
+    let d = try ns.add(Namespace.root, seg("DDDD"), .scope)
+    #expect(ns.count == 5 && ns.child(Namespace.root, seg("DDDD")) == d)
 }
 
 @Test func nodeMutationThroughClosures() throws {
@@ -266,4 +316,5 @@ private struct DefaultHost: Host {
     let table = h.dataTable(signature: sig.span, oemId: sig.span, oemTableId: sig.span)
     #expect(table == nil)
     #expect(HostError.failed.reportedText == "Failed")
+}
 }

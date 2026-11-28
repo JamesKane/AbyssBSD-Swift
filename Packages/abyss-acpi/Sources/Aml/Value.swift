@@ -13,7 +13,7 @@
 // (observable conversion results: string forms of integers and buffers).
 //
 // Differences from Rust:
-// - `Value`, `Location` and `Reference` own `UniqueArray`s and `Boxed` cells (a one-element `UniqueArray`: see `Boxed`), so they are
+// - `Value`, `Location` and `Reference` own `UniqueArray`s and `Boxed` cells (a one-element `TryArray`: see `Boxed`), so they are
 //   `~Copyable` (PORTING_SPEC §4.3-4.4). Rust's `.clone()` is `clone()` (deep, infallible: an
 //   allocation failure traps, as in Aml.swift). Rust's derived `PartialEq` is `Equatable`
 //   on borrowed values (SE-0499). `Value`'s `Default` is `Value.uninitialized`.
@@ -27,6 +27,7 @@
 // - `str::trim_start` trims Unicode `White_Space`: `trimmedStart` decodes the UTF-8 for it.
 // - `buffer_to_int` reads the first bytes with an explicit loop instead of `from_le_bytes`.
 
+import Alloc
 import Fmt
 
 /// Integer width, set by the DSDT's revision (ACPI 6.5 §19.6.29): 32 bits
@@ -65,21 +66,22 @@ public enum IntWidth: Sendable, Equatable, BitwiseCopyable {
     }
 }
 
-/// `Box<T>`: one heap cell, owned. `UniqueBox` is not used because a `~Copyable` enum that
-/// reaches itself through `UniqueBox` (`Location`, `Value`) sends Swift 6.4.0's Embedded
-/// specializer into unbounded growth (`MandatoryPerformanceOptimizations`, 16 GB).
-/// `UniqueArray` does not, so the cell is a one-element `UniqueArray`, as Rust's `Box` is one cell.
+/// `Box<T>`: one heap cell, owned, built on `Alloc.TryArray` (a one-element array), as Rust's `Box` is
+/// one cell. `UniqueBox` is not used: a `~Copyable` enum that reaches itself through `UniqueBox`
+/// (`Location`, `Value`) sends Swift 6.4.0's Embedded compile into unbounded growth
+/// (`MandatoryPerformanceOptimizations`, over 8 GB; tools/probes/README.md, shared-array section).
+/// `Box::new` aborts on allocation failure, so `init` traps.
 struct Boxed<T: ~Copyable>: ~Copyable {
-    private var cell: UniqueArray<T>
+    private var cell: TryArray<T>
 
     init(_ value: consuming T) {
-        cell = UniqueArray(capacity: 1)
+        cell = TryArray()
+        do { try cell.reserveExact(1) } catch { fatalError("Boxed: out of memory") }
         cell.append(value)
     }
 
     var value: T {
-        _read { yield cell[0] }
-        _modify { yield &cell[0] }
+        _read { yield cell.span[0] }
     }
 }
 

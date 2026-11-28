@@ -12,6 +12,7 @@ private func seg(_ s: String) -> NameSeg { NameSeg(padded: s)! }
 
 // MARK: names
 
+extension AmlSuite {
 @Test func nameSegOrderAndBytes() {
     #expect(!(seg("_SB") < seg("PCI0")))
     #expect(seg("AAAA") < seg("AAAB"))
@@ -146,4 +147,5 @@ private func seg(_ s: String) -> NameSeg { NameSeg(padded: s)! }
     #expect(AmlError.invalidOpcode(0x5B01).reportedText == "InvalidOpcode(23297)")
     #expect(AmlError.host(.denied).reportedText == "Host(Denied)")
     #expect(AmlError.undefined("\\FOO").reportedText == "Undefined(\\FOO)")
+}
 }
