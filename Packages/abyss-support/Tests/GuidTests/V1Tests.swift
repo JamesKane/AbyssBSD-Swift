@@ -170,6 +170,7 @@ private func hex(_ u: Uuid) -> String {
 }
 
 @Test func aMadeUpNodeMovesUpAndReturnsAsAddressesComeAndGo() throws {
+    let v = try vectors()
     var g = V1.Generator()
     var u = make(1)
     let r: () -> UInt32 = { 0x1234_5678 }
