@@ -14,6 +14,7 @@ that replaces an old one is a new ADR.
 | [0006](0006-packaging-layout.md) | Packaging: Otorongo's layout, Otorongo as a sibling | Proposed |
 | [0007](0007-port-baseline.md) | Port from AbyssBSD-Rust 9a63d8e, with a ledger, tests as the oracle | Proposed |
 | [0008](0008-build-driver.md) | `abyss`, a Swift build driver, instead of CMake or cargo xtask | Proposed |
+| [0009](0009-shared-slices-and-fallible-allocation.md) | Shared immutable slices (`Arc<[T]>`), and fallible allocation | Proposed |
 
 The owner settled the substance of 0005–0008 on 2026-11-28 (Otorongo a sibling by path; v1 through
 personality stage D2; the Rust tree frozen; a Swift build driver). They stay *Proposed* until the

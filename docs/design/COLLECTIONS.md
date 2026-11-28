@@ -99,6 +99,14 @@ the global allocation-error handler, which panics. **Parity:** the plain operati
 allocation failure too, with the same message the Rust panic gives. Where the Rust code used
 `try_reserve`, the port calls `reserve(_:) throws(AllocError)` first.
 
+**Amended 2026-11-28 (ADR-0009).** The trap needs the kernel runtime's strong `swift_slowAlloc`
+(`lib/rt`, S3). Until then, a failing `posix_memalign` makes Embedded growth dereference null,
+because the 6.4.0 runtime's weak `swift_slowAlloc` ignores the failure
+(`tools/probes/alloc-failure/`). `AllocError` and the fallible growth live in the `Alloc`
+module (docs/design/ALLOC.md). Of these types, only `Deque` needs it, for the 3
+`VecDeque::try_reserve` sites. `Deque` is re-based on `Alloc.TryArray` and gains
+`reserve(_:) throws(AllocError)`; Collections keeps zero `unsafe`.
+
 ## 3. Tests
 
 - Model tests against Swift's own `Dictionary`/`Array` on the host: random operation sequences
@@ -173,14 +181,16 @@ The independent review (cycle 1, 2026-11-28) changed the following from §2:
 | `iter()`, `.rev()` | `forEach(reversed:) { e in …; return true }` |
 | `retain` / `retain_mut` | `removeAll { e in !f(e) }`, front to back, in place, with no allocation |
 | `with_capacity`, `reserve(n)` | `Deque(capacity:)`, `reserveCapacity(count + n)`: the argument is a **total**, not Rust's additional. Only a push that grows allocates |
+| `try_reserve(n)` | `try reserve(n)`: additional, as Rust's; throws `AllocError.noMemory` and leaves the deque unchanged |
 
-- `Deque` is a ring buffer over `UniqueArray<Element?>`, not the two stacks of §2.3: the two
+- `Deque` is a ring buffer over `Alloc.TryArray<Element?>`, not the two stacks of §2.3: the two
   stacks allocated during refills, which kernel code popping under a lock must never do. The
   `QueuePops.swift` Embedded client proves pops, peeks and `removeAll(where:)` allocate nothing on
   both arches.
-- §2.4's `reserve(_:) throws(AllocError)` is **not built**: 6.4's `UniqueArray` has no fallible
-  growth to build it on. Every allocation traps on failure, as Rust's infallible collections
-  panic.
+- §2.4's `reserve(_:) throws(AllocError)` was not built with the first version: 6.4's
+  `UniqueArray` has no fallible growth to build it on. Since `new/alloc` (ADR-0009,
+  docs/design/ALLOC.md), `Deque` is re-based on `Alloc.TryArray` and has it, with the failure
+  tests of ALLOC.md §5.
 
 ### 6.4 compiler hazards found while building (porters: avoid these shapes)
 

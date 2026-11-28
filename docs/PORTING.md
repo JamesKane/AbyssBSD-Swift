@@ -54,7 +54,7 @@ Nested crates are counted once: `kernel` excludes `kernel/table`, and `arch/*` e
 | `arch/hal` | 992 | 0 | 62 | abyss-kernel (Hal) | kernel + C/asm | L1 | 1 | blocked: the C/asm boundary exemplar (S2/S3, ADR-0003) |
 | `arch/x86_64` | 4268 | 0 | 174 | abyss-kernel (ArchAmd64) | kernel + C/asm | L1 | 3 | blocked: the C/asm boundary exemplar (S2/S3, ADR-0003) |
 | `arch/x86_64/mem` | 374 | 4 | 22 | abyss-kernel (ArchAmd64Mem) | kernel + C/asm | L1 | 1 | blocked: the C/asm boundary exemplar (S2/S3, ADR-0003) |
-| `boot/bootproto` | 562 | 4 | 0 | abyss-boot (BootProto) | lib | L0 | 1 | — |
+| `boot/bootproto` | 562 | 4 | 0 | abyss-boot (BootProto) | lib | L0 | 1 | ported |
 | `boot/efi` | 1995 | 6 | 62 | abyss-boot (Efi) | loader | L1 | 1 | blocked: the C/asm boundary exemplar (S2/S3, ADR-0003) |
 | `boot/loader-efi` | 2002 | 0 | 39 | abyss-boot (Loader) | loader | L2 | 2 | blocked: the C/asm boundary exemplar (S2/S3, ADR-0003) |
 | `drivers/ahci` | 1477 | 1 | 0 | abyss-kernel (AhciDriver) | lib + kernel | L1 | 1 | blocked: the kernel module-split ADR (S3, ADR-0006) |
@@ -113,15 +113,15 @@ Nested crates are counted once: `kernel` excludes `kernel/table`, and `arch/*` e
 | `lib/abi` | 34766 | 38 | 0 | abyss-abi (Abi) | lib + C headers | L0 | 15 | blocked: the C-header layout exemplar (ADR-0003 §3) |
 | `lib/acpi-corpus` | 233 | 0 | 0 | abyss-acpi (AcpiCorpus) | lib | L0 | 1 | — |
 | `lib/acpi-platform` | 417 | 4 | 0 | abyss-acpi (AcpiPlatform) | lib | L0 | 1 | — |
-| `lib/acpi-tables` | 6772 | 84 | 0 | abyss-acpi (AcpiTables) | lib | L0 | 4 | — |
+| `lib/acpi-tables` | 6772 | 84 | 0 | abyss-acpi (AcpiTables) | lib | L0 | 4 | in progress (1/4) |
 | `lib/addr` | 210 | 2 | 0 | abyss-support (Addr) | lib | L0 | 1 | ported |
-| `lib/aml` | 12051 | 88 | 0 | abyss-acpi (Aml) | lib | L0 | 8 | — |
+| `lib/aml` | 12051 | 88 | 0 | abyss-acpi (Aml) | lib | L0 | 8 | in progress (1/8) |
 | `lib/amdgpu` | 14231 | 195 | 0 | abyss-gpu (Amdgpu) | lib | L0 | 9 | — |
 | `lib/crc` | 166 | 5 | 0 | abyss-support (Crc) | lib | L0 | 1 | ported |
-| `lib/crypto` | 2414 | 14 | 0 | abyss-support (Crypto) | lib | L0 | 2 | — |
-| `lib/demangle` | 1838 | 19 | 0 | abyss-support (Demangle) | lib | L0 | 1 | — |
+| `lib/crypto` | 2414 | 14 | 0 | abyss-support (Crypto) | lib | L0 | 2 | in progress (1/2) |
+| `lib/demangle` | 1838 | 19 | 0 | abyss-support (Demangle) | lib | L0 | 1 | ported |
 | `lib/devtree` | 3472 | 33 | 0 | abyss-formats (Devtree) | lib | L0 | 2 | — |
-| `lib/drm-fourcc` | 415 | 6 | 0 | abyss-gpu (DrmFourcc) | lib | L0 | 1 | — |
+| `lib/drm-fourcc` | 415 | 6 | 0 | abyss-gpu (DrmFourcc) | lib | L0 | 1 | in progress (0/1) |
 | `lib/edid` | 908 | 15 | 0 | abyss-gpu (Edid) | lib | L0 | 1 | — |
 | `lib/hda` | 1066 | 15 | 0 | abyss-formats (Hda) | lib | L0 | 1 | — |
 | `lib/nvgpu` | 4076 | 67 | 0 | abyss-gpu (Nvgpu) | lib | L0 | 3 | — |

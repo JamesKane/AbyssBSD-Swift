@@ -367,4 +367,24 @@ let newWork: [NewWork] = [
         neededBy: { s, text in
             embeddedBuilt(s.target.tier) && (text.contains("BTreeMap") || text.contains("BTreeSet") || text.contains("VecDeque"))
         }),
+    // Before new/alloc: each entry's predicate sees only the slices already inserted, and
+    // new/shared needs new/alloc.
+    NewWork(
+        id: "new/shared",
+        target: Target(package: "abyss-support", module: "Shared", tier: "lib", layer: 0, blockedBy: nil),
+        notes: [
+            "new: Rust's Arc<[T]> for immutable plain data (ADR-0009, docs/design/SHARED.md): SharedArray<Element: BitwiseCopyable> and SharedBytes, one allocation with an atomic intrusive count, a ~Copyable handle with clone(), deinit as Arc::drop. Unsafe budget 20; clients write none.",
+            "General Arc<T> (Weak, dyn, interior mutability) stays with the kernel split (PORTING_SPEC §6).",
+        ],
+        neededBy: { s, text in embeddedBuilt(s.target.tier) && text.contains("Arc<[") }),
+    NewWork(
+        id: "new/alloc",
+        target: Target(package: "abyss-support", module: "Alloc", tier: "lib", layer: 0, blockedBy: nil),
+        notes: [
+            "new: fallible allocation (ADR-0009, docs/design/ALLOC.md): AllocError, Heap.allocate (posix_memalign or nil; host-only failure injection), TryArray<Element: ~Copyable> with reserve/reserveExact throws(AllocError); re-base Collections' Deque on it and add Deque.reserve. Unsafe budget 30; Collections stays at zero.",
+            "6.4.0's UniqueArray cannot fail, and Embedded's weak swift_slowAlloc dereferences null when posix_memalign fails (tools/probes/alloc-failure/). 44 try_reserve sites in the baseline.",
+        ],
+        neededBy: { s, text in
+            embeddedBuilt(s.target.tier) && (text.contains("try_reserve") || ["new/shared", "new/collections"].contains(s.crate))
+        }),
 ]
