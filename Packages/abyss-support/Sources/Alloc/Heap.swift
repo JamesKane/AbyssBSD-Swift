@@ -49,7 +49,7 @@ public enum Heap {
             unsafe budget = n - 1
         }
         #endif
-        let align = max(alignment, unsafe MemoryLayout<UnsafeRawPointer>.size)
+        let align = max(alignment, MemoryLayout<Int>.size)
         var out: UnsafeMutableRawPointer? = nil
         // SAFETY: `out` is a valid local the callee writes; the C function reads nothing else.
         let rc = unsafe c_posix_memalign(&out, align, byteCount)

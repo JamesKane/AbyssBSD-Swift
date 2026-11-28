@@ -11,7 +11,8 @@
 //   `mutableSpan`, `withElement` and `updateElement`, not slices or iterators.
 // - `insert` stays within capacity (`Vec::insert` may grow), so the caller reserves.
 // - Zero-sized elements never allocate.
-// No pointer is public: every `unsafe` here is internal.
+// No pointer is public. The four private slot helpers hold most of the `unsafe`, so the
+// public operations read as the Rust they port.
 
 @safe
 public struct TryArray<Element: ~Copyable>: ~Copyable {
@@ -37,10 +38,39 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
 
     deinit {
         if let b = unsafe base {
-            // SAFETY: slots 0..<count are initialised and owned; the block came from Heap.
+            // SAFETY: slots 0..<count are initialised and owned; the block came from Heap
+            // (a zero-sized element has no block).
             unsafe b.deinitialize(count: count)
             if MemoryLayout<Element>.stride != 0 { unsafe Heap.deallocate(UnsafeMutableRawPointer(b)) }
         }
+    }
+
+    // MARK: slot helpers. Every caller has checked its index against `count` or `capacity`.
+
+    /// Initialises the free slot `i` (within capacity).
+    private mutating func initSlot(_ i: Int, _ e: consuming Element) {
+        // SAFETY: slot i is within capacity and uninitialised.
+        unsafe (base! + i).initialize(to: e)
+    }
+
+    /// Moves the element out of slot `i`, leaving it uninitialised.
+    private mutating func moveOut(_ i: Int) -> Element {
+        // SAFETY: slot i is initialised; the caller refills or uncounts the hole.
+        unsafe (base! + i).move()
+    }
+
+    /// Moves `n` initialised elements from slot `from` to the uninitialised slots at `to`
+    /// (the ranges may overlap).
+    private mutating func shift(from: Int, to: Int, count n: Int) {
+        // SAFETY: both ranges are within capacity, the source is initialised and the
+        // destination is not; moveInitialize allows overlap.
+        unsafe (base! + to).moveInitialize(from: base! + from, count: n)
+    }
+
+    /// Destroys `n` initialised elements from slot `i`.
+    private mutating func destroy(_ i: Int, count n: Int) {
+        // SAFETY: the slots are initialised and no longer counted by the caller.
+        unsafe (base! + i).deinitialize(count: n)
     }
 
     // MARK: growth
@@ -57,9 +87,9 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
         }
         let (bytes, overflow) = newCap.multipliedReportingOverflow(by: stride)
         if overflow { throw .noMemory }
-        let align = max(MemoryLayout<Element>.alignment, unsafe MemoryLayout<UnsafeRawPointer>.size)
         // SAFETY: Heap.allocate returns a raw block or nil; used only below.
-        guard let raw = unsafe Heap.allocate(byteCount: bytes, alignment: align) else { throw .noMemory }
+        guard let raw = unsafe Heap.allocate(byteCount: bytes, alignment: MemoryLayout<Element>.alignment)
+        else { throw .noMemory }
         // SAFETY: the block holds `newCap` slots of `Element`, aligned for it.
         let p = unsafe raw.bindMemory(to: Element.self, capacity: newCap)
         if let old = unsafe base {
@@ -96,8 +126,7 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     /// Appends within capacity; traps if full. After `reserve(n)`, n appends never allocate.
     public mutating func append(_ e: consuming Element) {
         precondition(count < capacity, "TryArray.append: full (reserve first)")
-        // SAFETY: slot `count` is within capacity and uninitialised.
-        unsafe (base! + count).initialize(to: e)
+        initSlot(count, e)
         count &+= 1
     }
 
@@ -111,10 +140,8 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     public mutating func insert(_ e: consuming Element, at i: Int) {
         precondition(i >= 0 && i <= count, "TryArray.insert: index out of range")
         precondition(count < capacity, "TryArray.insert: full (reserve first)")
-        // SAFETY: slots i..<count are initialised and moved up one (overlap is allowed for
-        // moveInitialize); slot i is then uninitialised and within capacity.
-        unsafe (base! + i + 1).moveInitialize(from: base! + i, count: count - i)
-        unsafe (base! + i).initialize(to: e)
+        shift(from: i, to: i + 1, count: count - i)
+        initSlot(i, e)
         count &+= 1
     }
 
@@ -124,15 +151,13 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     public mutating func removeLast() -> Element? {
         if count == 0 { return nil }
         count &-= 1
-        // SAFETY: slot `count` was the last initialised one; it is moved out.
-        return unsafe (base! + count).move()
+        return moveOut(count)
     }
 
     public mutating func remove(at i: Int) -> Element {
         precondition(i >= 0 && i < count, "TryArray.remove: index out of range")
-        // SAFETY: slot i is initialised and moved out; the tail is moved down over the hole.
-        let e = unsafe (base! + i).move()
-        unsafe (base! + i).moveInitialize(from: base! + i + 1, count: count - i - 1)
+        let e = moveOut(i)
+        shift(from: i + 1, to: i, count: count - i - 1)
         count &-= 1
         return e
     }
@@ -140,9 +165,8 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     /// `Vec::swap_remove`: the last element takes the removed one's place.
     public mutating func swapRemove(at i: Int) -> Element {
         precondition(i >= 0 && i < count, "TryArray.swapRemove: index out of range")
-        // SAFETY: as `remove`; the last slot (if distinct) fills the hole.
-        let e = unsafe (base! + i).move()
-        if i != count - 1 { unsafe (base! + i).moveInitialize(from: base! + count - 1, count: 1) }
+        let e = moveOut(i)
+        if i != count - 1 { shift(from: count - 1, to: i, count: 1) }
         count &-= 1
         return e
     }
@@ -153,11 +177,11 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
         var read = 0
         let n = count
         while read < n {
-            // SAFETY: `read` is an initialised slot; `write <= read` is the next free slot.
+            // SAFETY: `read` is an initialised slot, borrowed for the call.
             if unsafe p((base! + read).pointee) {
-                unsafe (base! + read).deinitialize(count: 1)
+                destroy(read, count: 1)
             } else {
-                if write != read { unsafe (base! + write).moveInitialize(from: base! + read, count: 1) }
+                if write != read { shift(from: read, to: write, count: 1) }
                 write &+= 1
             }
             read &+= 1
@@ -171,8 +195,7 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
         if n >= count { return }
         let old = count
         count = n
-        // SAFETY: slots n..<old are initialised and no longer counted.
-        unsafe (base! + n).deinitialize(count: old - n)
+        destroy(n, count: old - n)
     }
 
     /// `Vec::clear`: keeps the capacity.
@@ -183,20 +206,20 @@ public struct TryArray<Element: ~Copyable>: ~Copyable {
     public var span: Span<Element> {
         @_lifetime(borrow self)
         get {
-            guard let b = unsafe base else { return Span() }
+            if count == 0 { return Span() }
             // SAFETY: 0..<count are initialised, and `self` is borrowed for the span's life.
-            let s = unsafe Span(_unsafeStart: UnsafePointer(b), count: count)
-            return unsafe _overrideLifetime(s, borrowing: self)
+            return unsafe _overrideLifetime(
+                Span(_unsafeStart: UnsafePointer(base!), count: count), borrowing: self)
         }
     }
 
     public var mutableSpan: MutableSpan<Element> {
         @_lifetime(&self)
         mutating get {
-            guard let b = unsafe base else { return MutableSpan() }
+            if count == 0 { return MutableSpan() }
             // SAFETY: 0..<count are initialised, and `self` is exclusively borrowed.
-            let s = unsafe MutableSpan(_unsafeStart: b, count: count)
-            return unsafe _overrideLifetime(s, mutating: &self)
+            return unsafe _overrideLifetime(
+                MutableSpan(_unsafeStart: base!, count: count), mutating: &self)
         }
     }
 
@@ -221,24 +244,14 @@ extension TryArray where Element: ~Copyable {
     /// Moves out the value in an `Optional` slot, leaving `nil` (not `Vec`: for owners kept
     /// in optional slots, as COLLECTIONS.md §6 prescribes instead of swapping with a local).
     public mutating func take<W: ~Copyable>(at i: Int) -> W? where Element == W? {
-        precondition(i >= 0 && i < count, "TryArray.take: index out of range")
-        // SAFETY: slot i is initialised and `self` is exclusively borrowed.
-        return unsafe (base! + i).pointee.take()
+        updateElement(at: i) { (slot: inout W?) -> W? in slot.take() }
     }
 }
 
 extension TryArray where Element: Copyable {
     public subscript(i: Int) -> Element {
-        get {
-            precondition(i >= 0 && i < count, "TryArray: index out of range")
-            // SAFETY: slot i is initialised.
-            return unsafe (base! + i).pointee
-        }
-        set {
-            precondition(i >= 0 && i < count, "TryArray: index out of range")
-            // SAFETY: slot i is initialised; assignment drops the old value.
-            unsafe (base! + i).pointee = newValue
-        }
+        get { withElement(at: i) { (e: borrowing Element) -> Element in copy e } }
+        set { updateElement(at: i) { (e: inout Element) in e = newValue } }
     }
 
     /// `try_reserve` then `extend_from_slice`.

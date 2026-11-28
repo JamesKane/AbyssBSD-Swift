@@ -13,7 +13,7 @@ Deviations from the design:
   experimental feature). `posix_memalign` and `free` are bound with `@_silgen_name`, private to
   `Heap`, on the host as well as in Embedded (the same declarations; both take only pointer and
   integer arguments, so the registers match C's on amd64 and arm64). The two declarations are
-  the only reason `Heap` is `@safe`-annotated at the type.
+  why `Heap` is annotated `@safe`.
 - `Heap.allocate` raises the alignment to the pointer size itself (and `TryArray` passes it too).
 - `take(at:)` is an extension `where Element == W?` (`W: ~Copyable`), as ALLOC.md §4 says "only for Optional elements".
 - `TryArray: Equatable where Element: Equatable` works on 6.4.0 (a `~Copyable` conformance);
@@ -26,8 +26,8 @@ Out of scope, a follow-up for the main session: the `Deque` re-base onto `TryArr
 `Deque.reserve(_:) throws(AllocError)` (ALLOC.md §4, last bullets) and its failure tests, which
 touch `Collections`. 
 
-Unsafe count: 30 or fewer `unsafe` expressions, each with a `// SAFETY:` comment (`Heap.swift`: 7,
-`TryArray.swift`: the rest; slice-check counts them).
+Unsafe count: 28 lines with `unsafe` (budget 30), each with a `// SAFETY:` comment (`Heap.swift` 6,
+`TryArray.swift` 22; most sit in four private slot helpers).
 
 Tests not carried over: the two `Deque.reserve` tests of ALLOC.md §5 (above). The "only undefined
 symbols are posix_memalign, free and mem*" check is the driver's, and `tools/dev embedded Alloc`
