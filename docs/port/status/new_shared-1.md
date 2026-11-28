@@ -3,8 +3,8 @@ slice: new/shared#1
 state: review
 worker: port-worker
 reviewer: port-reviewer
-cycles: 1
-tests: 10 tests (lifetime patterns, equality, tryCopying failure injection with a negative control, 8-thread x 100 000 clone/drop stress)
+cycles: 2
+tests: 11 tests (lifetime patterns, equality, tryCopying failure injection with a negative control, 8-OS-thread (Foundation Thread) x 100 000 clone/drop stress, over-aligned element layout)
 ---
 
 New work, no Rust source; the design is docs/design/SHARED.md (ADR-0009), started from the probe
@@ -27,4 +27,11 @@ Decisions:
   cannot capture a noncopyable. The suite is `.serialized` because `Heap.failAfter` and the live
   counter are globals.
 
-Unsafe count: see slice-check (budget 20), each with `// SAFETY:`.
+Unsafe count: 17 `unsafe` keywords in code in SharedArray.swift (budget 20; slice-check does not
+enforce it, counted with a comment-stripped `grep -o '\bunsafe\b'`), each with `// SAFETY:`.
+`init(copying:)` delegates to `init(tryCopying:)`, and the former `make` is inlined into it.
+
+Cycle 2: `.relaxed` orderings on the debug counter now carry comments. The stress test uses 8 real
+threads. The over-alignment test uses a 16-byte-aligned element, because Swift rejects
+`@_alignment` above 16, so the padding round-up in `offset` cannot be reached with alignment above
+the header's size of 16; only the `max` in `alignment` is exercised.

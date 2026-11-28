@@ -2,6 +2,7 @@
 // New: tests for Shared (docs/design/SHARED.md §5). One serialized suite: the live counter and
 // `Heap.failAfter` are globals, so nothing else may allocate through them while a test runs.
 import Alloc
+import Foundation
 import Shared
 import Synchronization
 import Testing
@@ -90,6 +91,24 @@ func make(_ a: [UInt8]) -> SharedBytes { SharedBytes(copying: a.span) }
         #expect(ok)
         let addr = s.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
         #expect(addr % UInt(MemoryLayout<UInt64>.alignment) == 0)
+    }
+
+    @Test func overAlignedElementsArePadded() {
+        let before = SharedDebug.live
+        do {
+            let src: [Wide16] = [Wide16(a: 7), Wide16(a: 9), Wide16(a: 11)]
+            let a = SharedArray<Wide16>(copying: src.span)
+            let s = a.span
+            let ok = s.count == 3 && s[0].a == 7 && s[1].a == 9 && s[2].a == 11
+            #expect(ok)
+            #expect(SharedDebug.live == before + 1)
+            let addr = s.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
+            #expect(addr % 16 == 0)
+            let b = a.clone()
+            let bAddr = b.span.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
+            #expect(bAddr == addr)
+        }
+        #expect(SharedDebug.live == before)
     }
 
     @Test func equalityComparesContent() {
@@ -187,33 +206,41 @@ func make(_ a: [UInt8]) -> SharedBytes { SharedBytes(copying: a.span) }
         #expect(SharedDebug.live == 0)
     }
 
-    /// 8 threads x 100 000 clone/drop pairs on one value.
-    @Test func concurrentCloneDropStress() async {
+    /// 8 OS threads x 100 000 clone/drop pairs on one value.
+    @Test func concurrentCloneDropStress() {
         let expected = 8 * 100_000 * Int(bytes(64)[3])
         var holder: Holder? = Holder(make(bytes(64)))
         let h = holder!
-        let total = await withTaskGroup(of: Int.self) { group in
-            for _ in 0..<8 {
-                group.addTask {
-                    var t = 0
-                    for _ in 0..<100_000 {
-                        let c = h.value.clone()
-                        t &+= Int(c.span[3])
-                    }
-                    return t
+        let tally = Tally()
+        let done = DispatchSemaphore(value: 0)
+        for _ in 0..<8 {
+            let t = Thread {
+                var n = 0
+                for _ in 0..<100_000 {
+                    let c = h.value.clone()
+                    n &+= Int(c.span[3])
                 }
+                tally.total.wrappingAdd(n, ordering: .sequentiallyConsistent)
+                done.signal()
             }
-            var t = 0
-            for await x in group { t &+= x }
-            return t
+            t.start()
         }
-        #expect(total == expected)
+        for _ in 0..<8 { done.wait() }
+        #expect(tally.total.load(ordering: .sequentiallyConsistent) == expected)
         #expect(SharedDebug.live == 1)
         holder = nil
         _ = consume h
         #expect(SharedDebug.live == 0)
     }
 }
+
+final class Tally: Sendable {
+    let total = Atomic<Int>(0)
+}
+
+/// 16-byte alignment (Swift's maximum), above the header's 8: exercises the `max` in the layout.
+@_alignment(16)
+struct Wide16: BitwiseCopyable { var a: UInt64 }
 
 /// A noncopyable handle cannot be captured by an escaping task closure; the box can.
 final class Holder: Sendable {

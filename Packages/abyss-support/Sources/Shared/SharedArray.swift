@@ -15,6 +15,7 @@ struct SharedHeader: ~Copyable {
 /// Tests only (host): the number of live allocations. Not part of the API the port uses.
 public enum SharedDebug {
     static let counter = Atomic<Int>(0)
+    // Relaxed: a test-only tally, read after the threads under test have been joined.
     public static var live: Int { counter.load(ordering: .relaxed) }
 }
 #endif
@@ -31,19 +32,28 @@ public struct SharedArray<Element: BitwiseCopyable>: ~Copyable {
         max(MemoryLayout<SharedHeader>.alignment, MemoryLayout<Element>.alignment)
     }
 
-    /// Allocates and fills one block, or nil when the size overflows or `Heap` fails.
-    private static func make(_ source: Span<Element>) -> UnsafeMutablePointer<SharedHeader>? {
+    /// `Arc::from(&[T])`: one allocation, the elements copied in. Traps on out-of-memory, as Rust's
+    /// infallible allocation aborts.
+    public init(copying source: Span<Element>) {
+        do { try self.init(tryCopying: source) } catch { preconditionFailure("SharedArray: out of memory") }
+    }
+
+    /// The same through `Heap`, for code that Rust wrote with a fallible path. Allocates and fills
+    /// one block, or throws when the size overflows or `Heap` fails.
+    public init(tryCopying source: Span<Element>) throws(AllocError) {
         let (body, o1) = source.count.multipliedReportingOverflow(by: MemoryLayout<Element>.stride)
-        let (bytes, o2) = offset.addingReportingOverflow(body)
-        if o1 || o2 { return nil }
+        let (bytes, o2) = Self.offset.addingReportingOverflow(body)
+        if o1 || o2 { throw AllocError.noMemory }
         // SAFETY: `Heap.allocate` returns a fresh block of `bytes` bytes or nil.
-        guard let raw = unsafe Heap.allocate(byteCount: bytes, alignment: alignment) else { return nil }
+        guard let raw = unsafe Heap.allocate(byteCount: bytes, alignment: Self.alignment) else {
+            throw AllocError.noMemory
+        }
         // SAFETY: a fresh block, large and aligned enough for the header and `count` elements.
         let h = unsafe raw.bindMemory(to: SharedHeader.self, capacity: 1)
         // SAFETY: `h` is uninitialised storage for one header.
         unsafe h.initialize(to: SharedHeader(count: source.count))
         // SAFETY: the elements start at `offset`, inside the block, aligned for Element.
-        let e = unsafe (raw + offset).bindMemory(to: Element.self, capacity: source.count)
+        let e = unsafe (raw + Self.offset).bindMemory(to: Element.self, capacity: source.count)
         var i = 0
         while i < source.count {
             // SAFETY: slot `i` is within the block and uninitialised.
@@ -51,26 +61,14 @@ public struct SharedArray<Element: BitwiseCopyable>: ~Copyable {
             i &+= 1
         }
         #if !hasFeature(Embedded)
+        // Relaxed: a test-only tally; no other memory is published through it.
         SharedDebug.counter.wrappingAdd(1, ordering: .relaxed)
         #endif
-        return unsafe h
-    }
-
-    /// `Arc::from(&[T])`: one allocation, the elements copied in. Traps on out-of-memory, as Rust's
-    /// infallible allocation aborts.
-    public init(copying source: Span<Element>) {
-        // SAFETY: `make` returns a fully initialised block this handle then owns.
-        guard let h = unsafe Self.make(source) else { preconditionFailure("SharedArray: out of memory") }
+        // SAFETY: the block is fully initialised and this handle owns its one counted reference.
         unsafe header = h
     }
 
-    /// The same through `Heap`, for code that Rust wrote with a fallible path.
-    public init(tryCopying source: Span<Element>) throws(AllocError) {
-        // SAFETY: as above.
-        guard let h = unsafe Self.make(source) else { throw AllocError.noMemory }
-        unsafe header = h
-    }
-
+    // SAFETY: the caller hands over one counted reference to the live block `h`.
     private init(adopting h: UnsafeMutablePointer<SharedHeader>) { unsafe header = h }
 
     public var count: Int {
@@ -100,6 +98,7 @@ public struct SharedArray<Element: BitwiseCopyable>: ~Copyable {
         let old = unsafe header.pointee.strong.wrappingAdd(1, ordering: .relaxed).oldValue
         // As Arc: more than Int.max / 2 references is a leak-driven overflow; stop.
         precondition(old > 0 && old <= Int.max / 2, "SharedArray: reference count overflow")
+        // SAFETY: the add above made a new counted reference, which the new handle adopts.
         return unsafe SharedArray(adopting: header)
     }
 
@@ -111,6 +110,7 @@ public struct SharedArray<Element: BitwiseCopyable>: ~Copyable {
         // SAFETY: the last reference; the header is still live.
         _ = unsafe header.pointee.strong.load(ordering: .acquiring)
         #if !hasFeature(Embedded)
+        // Relaxed: a test-only tally; no other memory is published through it.
         SharedDebug.counter.wrappingSubtract(1, ordering: .relaxed)
         #endif
         // SAFETY: the last reference, so nothing can reach the block.
